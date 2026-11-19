@@ -20,24 +20,48 @@ commands. The hardware group owns that adapter and all flight-safety logic.
 | `model.pt` | Final Method C ActionRiskNetwork weights and selector metadata |
 | `model_config.json` | Input, history, action, and integrity contract |
 | `method_c_interface.py` | Self-contained RGB/depth inference API |
-| `example_adapter.py` | Minimal hardware integration shape |
-| `smoke_test.py` | CPU-only checkpoint/interface test; sends no commands |
-| `requirements.txt` | Python runtime dependencies |
+| `example_adapter.py` | Unimplemented integration sketch; no scheduler or hardware connection |
+| `smoke_test.py` | CPU-only checkpoint/interface test with synthetic depth |
+| `rgb_inference_test.py` | Synthetic RGB-to-action CUDA test in autonomy/model/ |
+| `requirements.txt` | Pinned direct Windows inference dependencies |
+| `environment.yml` and `requirements-windows-cu128.lock.txt` | Reproducible Windows environment (repository root) |
+| `LOCAL_SETUP.md` | Local installation, tests, performance, and remaining interfaces (repository root) |
 
-## Install and verify
+## Windows local setup and verification
 
-Use Python 3.10+ in a new environment. Do not install into the AFN shared DCC
-environment when using this handoff on another computer.
+The tested Windows environment uses Python 3.12.16, CUDA PyTorch
+2.9.1+cu128, torchvision 0.24.1+cu128, NumPy 2.4.1, and Transformers 5.7.0.
+From the repository root, create a fresh environment with environment.yml
+and install the tested package lock:
 
-```bash
-python -m pip install -r requirements.txt
-python smoke_test.py
-```
+~~~powershell
+conda env create -f environment.yml
+conda run -n ECE534-drone-methodC python -m pip install -r requirements-windows-cu128.lock.txt
+~~~
 
-`step_rgb()` loads `depth-anything/Depth-Anything-V2-Small-hf`. Download/cache
-that Hugging Face model before field use. A CUDA GPU is strongly recommended
-for Depth Anything; the small risk network itself runs on CPU. Call `warmup()`
-before arming so model loading and first-inference latency occur on the ground.
+The two requirements.txt files list the direct inference dependencies; the lock
+file records the complete installed Python package set. CUDA wheels come from
+the official PyTorch cu128 index. Do not install into another project's Conda
+environment.
+
+Depth Anything is pinned to revision
+5426e4f0f36572d16453bbda7a8389317b1bef99. Cache only config.json,
+model.safetensors, and preprocessor_config.json before RGB inference; the
+exact command is in LOCAL_SETUP.md. The model cache is not committed to Git.
+
+From the repository root, run these inference-only checks:
+
+~~~powershell
+conda run -n ECE534-drone-methodC python -B autonomy\model\smoke_test.py
+conda run -n ECE534-drone-methodC python -B autonomy\model\rgb_inference_test.py --samples 30
+~~~
+
+The smoke test uses precomputed synthetic depth and does not exercise Depth
+Anything. The RGB test uses synthetic RGB and synthetic goal/state, runs Depth
+Anything on CUDA, and keeps the small Method C network on CPU. For the offline
+command, measured performance, and known gaps, see LOCAL_SETUP.md.
+example_adapter.py is an unimplemented integration sketch and does not provide
+a camera, telemetry, or 10 Hz scheduler.
 
 ## API
 

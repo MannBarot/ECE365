@@ -1,4 +1,6 @@
-numpy>=1.26,<3
-torch>=2.1
-transformers>=4.40,<5
-
+# Tested Windows inference dependencies. CUDA wheels come from the official PyTorch index.
+--extra-index-url https://download.pytorch.org/whl/cu128
+numpy==2.4.1
+torch==2.9.1+cu128
+torchvision==0.24.1+cu128
+transformers==5.7.0

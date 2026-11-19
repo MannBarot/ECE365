@@ -81,7 +81,7 @@ class _ActionRiskNetwork(nn.Module):
 class _DepthAnythingV2:
     """The exact Depth Anything preprocessing used by the benchmark policy."""
 
-    def __init__(self, model_id: str, output_hw: tuple[int, int], device: str):
+    def __init__(self, model_id: str, revision: str, output_hw: tuple[int, int], device: str):
         try:
             from transformers import AutoImageProcessor, AutoModelForDepthEstimation
         except ImportError as exc:
@@ -91,8 +91,8 @@ class _DepthAnythingV2:
 
         self.device = torch.device(device)
         self.dtype = torch.float16 if self.device.type == "cuda" else torch.float32
-        processor = AutoImageProcessor.from_pretrained(model_id)
-        self.model = AutoModelForDepthEstimation.from_pretrained(model_id).to(
+        processor = AutoImageProcessor.from_pretrained(model_id, revision=revision)
+        self.model = AutoModelForDepthEstimation.from_pretrained(model_id, revision=revision).to(
             device=self.device, dtype=self.dtype
         ).eval()
         probe = processor(images=np.zeros((*output_hw, 3), np.uint8), return_tensors="pt")
@@ -203,7 +203,7 @@ class MethodCInterface:
     def _get_depth_estimator(self) -> _DepthAnythingV2:
         if self._depth_estimator is None:
             self._depth_estimator = _DepthAnythingV2(
-                self.config["depth_model_id"], self.spec.image_hw, self.depth_device
+                self.config["depth_model_id"], self.config["depth_model_revision"], self.spec.image_hw, self.depth_device
             )
         return self._depth_estimator
 

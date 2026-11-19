@@ -4,6 +4,7 @@
   "selected_checkpoint": "best validation checkpoint at epoch 59",
   "checkpoint_sha256": "068b6de2329d73fbc5433dc51250013f8a4e98b6c8150b9b41155ff7a38ce850",
   "depth_model_id": "depth-anything/Depth-Anything-V2-Small-hf",
+  "depth_model_revision": "5426e4f0f36572d16453bbda7a8389317b1bef99",
   "depth_preprocessing": "gpu-bicubic-v1",
   "input": {
     "rgb_hw": [126, 224],

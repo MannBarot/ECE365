@@ -2,6 +2,10 @@
 
 This is a working copy. The original `firmware/` and `tools/` folders are unchanged.
 
+The Windows Method C inference setup and tests are documented in ../LOCAL_SETUP.md.
+The bridge and hardware instructions below are historical prototype notes; this local
+migration did not install their dependencies or run them.
+
 ```
 autonomy/
   firmware/stick_pwm_test/        copy of the bench sketch (keep using it for the z sweep test)
@@ -10,7 +14,7 @@ autonomy/
   tools/autonomy_bridge.py        NEW: frame capture → model → stick offsets → serial
   model/                          the Method C handoff (model.pt, interface, smoke test)
   logs/                           CSV log for every bridge run
-  .venv/                          Python 3.11 environment (Python 3.6 is too old for the model)
+  .venv/                          legacy prototype environment; not used by current inference
 ```
 
 ## What changed versus the bench setup
@@ -29,12 +33,14 @@ The bridge maps the model's decisions to sticks (Mode 2):
 - `all_high` → centered sticks (hover)
 - Each decision is held for 0.4 s, then the sticks re-center unless a new decision arrives.
 
-## Setup
+## Current local inference check
 
-```bash
-cd autonomy
-.venv\Scripts\python model\smoke_test.py
-```
+From the repository root:
+
+~~~powershell
+conda run -n ECE534-drone-methodC python -B autonomy\model\smoke_test.py
+conda run -n ECE534-drone-methodC python -B autonomy\model\rgb_inference_test.py --samples 30
+~~~
 
 ## Test ladder (do not skip steps)
 
@@ -59,9 +65,6 @@ cd autonomy
 
 - **No telemetry feed.** The model wants goal distance/bearing, velocity, heading and altitude.
   `--fake-telemetry` feeds constants, which is fine for the sim and not for flight.
-- **No GPU on this laptop.** Measured: about 850 ms per decision on the CPU (about 1.2 Hz), not 10 Hz.
-  The model's 3-frame history then spans about 9 s instead of 1 s, so its inputs are out of
-  distribution. With the default 0.4 s hold, the sticks also spend about half of each cycle centered.
-  An NVIDIA GPU laptop or a Jetson-class computer is needed for meaningful closed-loop tests.
+- **Earlier CPU-only laptop measurement.** About 850 ms per decision (about 1.2 Hz) was measured on another laptop; there, the 3-frame history spanned about 9 s instead of 1 s. On the current RTX 2070 Windows computer, synthetic RGB-to-action inference averaged 19.93 ms (p95 25.61 ms). Camera, telemetry, scheduling, and control I/O are still unmeasured.
 - **The throttle center is wrong** (left stick reads top center at 1435 µs). Fix it before step 4.
 - **Manual takeover switch** (CONTEXT.md) still needs to be built for real flights.

@@ -1,0 +1,6 @@
+name: ECE534-drone-methodC
+channels:
+  - defaults
+dependencies:
+  - python=3.12.16
+  - pip=26.2.2
