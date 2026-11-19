@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Run logs from autonomy_bridge.py
+autonomy/logs/
+
+# Editor / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

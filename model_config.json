@@ -1,0 +1,24 @@
+{
+  "format": "method-c-hardware-interface-v1",
+  "model_name": "Method C final collision-risk model",
+  "selected_checkpoint": "best validation checkpoint at epoch 59",
+  "checkpoint_sha256": "068b6de2329d73fbc5433dc51250013f8a4e98b6c8150b9b41155ff7a38ce850",
+  "depth_model_id": "depth-anything/Depth-Anything-V2-Small-hf",
+  "depth_preprocessing": "gpu-bicubic-v1",
+  "input": {
+    "rgb_hw": [126, 224],
+    "rgb_order": "RGB",
+    "rgb_dtype": "uint8",
+    "control_rate_hz": 10,
+    "history_buffer_frames": 11,
+    "history_stride_steps": 5,
+    "depth_stack_indices_oldest_first": [0, 5, 10]
+  },
+  "actions": {
+    "0": "LEFT",
+    "1": "STRAIGHT",
+    "2": "RIGHT"
+  },
+  "action_semantics": "goal-frame lateral left, forward, or goal-frame lateral right; not yaw commands",
+  "training_command_speed_mps": 0.5
+}
