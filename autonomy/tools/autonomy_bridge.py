@@ -1,23 +1,32 @@
-"""Method C model -> Arduino stick bridge (Windows).
+"""Method C screen/model bridge for Arduino or the DFSM simulator (Windows).
 
 Captures frames (screen region, capture card/webcam, or a still image), runs the
-Method C model, and turns LEFT / STRAIGHT / RIGHT into absolute stick offsets for
-firmware/stick_pwm_autonomy. Nothing moves until you ENGAGE.
+Method C model. The serial output uses absolute stick offsets for
+firmware/stick_pwm_autonomy. Optional DFSM output turns LEFT/RIGHT into yaw
+keypresses; STRAIGHT releases the turn key. Nothing is sent until ENGAGE.
 
-    .venv\\Scripts\\python tools\\autonomy_bridge.py --dry-run --source screen
-    .venv\\Scripts\\python tools\\autonomy_bridge.py --port COM3 --source screen --fake-telemetry
+    python tools\\autonomy_bridge.py --dry-run --source screen --fake-telemetry
+    python tools\\autonomy_bridge.py --port COM3 --source screen --fake-telemetry
+    python tools\\autonomy_bridge.py --output dfsm-keyboard --source screen \\
+        --region 700,145,1080,608 --fake-telemetry --max-steps 100
 
 Keys (global, work while the sim window has focus):
-    F9     toggle ENGAGE (model drives the sticks)
-    F10    STOP: disengage and center the sticks (also Esc)
-    F12    quit (centers first)
+    F9     toggle ENGAGE (enable model output)
+    F10    STOP: disengage and release output (also Esc)
+    F12    quit (release output first)
 
 Safety layers:
-  * Disengaged -> the bridge still sends centered heartbeats.
-  * A model decision expires after --command-ttl seconds -> centered sticks.
-  * all_high (every option risky) -> centered sticks (hover), not the least-bad move.
-  * The firmware centers everything if no heartbeat arrives for 300 ms.
-  * The firmware clamps offsets and locks throttle/yaw at center.
+  * Disengaged/expired/all_high -> centered sticks for serial, released turn keys
+    for DFSM. DFSM may continue moving at its stored forward speed.
+  * Serial output sends centered heartbeats; its firmware centers all sticks if
+    no heartbeat arrives for 300 ms, clamps offsets, and locks throttle/yaw.
+
+DFSM output is a simulator-only approximation: model LEFT/RIGHT mean lateral
+translation, but the DFSM motion-controller keys Delete/PageDown are yaw turns.
+The simulator maintains its manually selected forward speed even after keys are
+released, on all_high, or after this program exits. Set speed to zero manually
+before and after a test. This script never presses start, takeoff, speed, or
+pause keys.
 
 Telemetry: DJI Virtual Flight exposes none, and this script has no GPS/IMU feed
 yet. --fake-telemetry feeds fixed values (goal straight ahead, 20 m, zero
@@ -38,6 +47,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "model"))
 from method_c_interface import MethodCInterface  # noqa: E402
+from dfsm_keyboard import ACTION_KEYS, DFSMKeyboardSender, dfsm_is_foreground
 
 IMAGE_HW = (126, 224)
 # Channel order matches the firmware: A throttle, B yaw, C pitch, D roll (Mode 2).
@@ -184,7 +194,9 @@ def action_to_offsets(output, deflect_us: int, pitch_sign: int, roll_sign: int):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", help="Arduino COM port, e.g. COM3")
-    ap.add_argument("--dry-run", action="store_true", help="no serial; print decisions only")
+    ap.add_argument("--output", choices=("serial", "dfsm-keyboard"), default="serial",
+                    help="serial Arduino output or DFSM simulator yaw keys")
+    ap.add_argument("--dry-run", action="store_true", help="no control output; print decisions only")
     ap.add_argument("--source", choices=["screen", "camera", "image"], default="screen")
     ap.add_argument("--region", help="screen region left,top,width,height (default: whole monitor)")
     ap.add_argument("--monitor", type=int, default=1)
@@ -205,8 +217,17 @@ def main():
     ap.add_argument("--log", default=str(ROOT / "logs" / time.strftime("run_%Y%m%d_%H%M%S.csv")))
     args = ap.parse_args()
 
-    if not args.dry_run and not args.port:
-        ap.error("give --port COMx, or --dry-run")
+    if not args.dry_run and args.output == "serial" and not args.port:
+        ap.error("serial output needs --port COMx; otherwise use --dry-run")
+    if args.output == "dfsm-keyboard":
+        if args.port:
+            ap.error("DFSM keyboard output cannot use --port")
+        if not args.dry_run and args.source != "screen":
+            ap.error("DFSM keyboard output requires --source screen")
+        if not args.dry_run and args.max_steps < 1:
+            ap.error("DFSM keyboard output requires a positive --max-steps")
+        if args.command_ttl <= 0:
+            ap.error("DFSM keyboard output requires a positive --command-ttl")
     if not args.fake_telemetry:
         ap.error("no real telemetry feed exists yet; pass --fake-telemetry for sim/bench tests")
 
@@ -226,13 +247,21 @@ def main():
     print(f"Warmup done in {time.perf_counter() - t0:.1f}s on {policy.depth_device}.")
     policy.reset()
 
-    sender = StickSender(None if args.dry_run else args.port, rate_hz=20.0)
+    if args.output == "dfsm-keyboard" and not args.dry_run:
+        sender = DFSMKeyboardSender()
+        print("DFSM: LEFT=Delete yaw, RIGHT=PageDown yaw, STRAIGHT=no turn key.")
+        print("DFSM keeps its manually set speed even on STOP/all_high; set it to zero yourself.")
+    else:
+        sender = StickSender(None if args.dry_run else args.port, rate_hz=20.0)
     state = {"engaged": False, "quit": False}
 
     try:
         import keyboard
 
         def toggle():
+            if not state["engaged"] and args.output == "dfsm-keyboard" and not dfsm_is_foreground():
+                print(">>> DFSM is not foreground; ENGAGE ignored")
+                return
             state["engaged"] = not state["engaged"]
             if not state["engaged"]:
                 sender.center()
@@ -253,13 +282,16 @@ def main():
         keyboard.add_hotkey("f12", quit_)
         print("F9 engage/disengage, F10 or Esc stop, F12 quit. Starting DISENGAGED.")
     except ImportError:
+        if args.output == "dfsm-keyboard" and not args.dry_run:
+            sender.close()
+            ap.error("DFSM keyboard output needs the 'keyboard' package for stop hotkeys")
         print("keyboard module missing: hotkeys disabled, cannot engage. Ctrl+C quits.")
 
     Path(args.log).parent.mkdir(parents=True, exist_ok=True)
     log_file = open(args.log, "w", newline="")
     log = csv.writer(log_file)
     log.writerow(["t", "engaged", "action", "risk_left", "risk_straight", "risk_right",
-                  "all_high", "dA", "dB", "dC", "dD", "latency_ms"])
+                  "all_high", "dA", "dB", "dC", "dD", "latency_ms", "output_mode", "dfsm_key_requested"])
     print(f"Logging to {args.log}")
 
     telemetry = dict(goal_distance_m=20.0, goal_bearing_rad=0.0,
@@ -269,19 +301,30 @@ def main():
     try:
         while not state["quit"]:
             start = time.perf_counter()
+            if args.output == "dfsm-keyboard" and state["engaged"] and not dfsm_is_foreground():
+                stop()
             rgb = to_model_rgb(source.read())
             out = policy.step_rgb(rgb, **telemetry)
             latency = (time.perf_counter() - start) * 1000
             offsets = action_to_offsets(out, args.deflect_us, args.pitch_sign, args.roll_sign)
+            dfsm_action = None if out.all_high else out.action
+            dfsm_key = ACTION_KEYS[dfsm_action] if dfsm_action else None
+            sent_key = ""
             if state["engaged"]:
-                sender.set(offsets, args.command_ttl)
+                if args.output == "dfsm-keyboard" and not args.dry_run:
+                    sender.set(dfsm_action, args.command_ttl)
+                    sent_key = dfsm_key or ""
+                else:
+                    sender.set(offsets, args.command_ttl)
             r = out.risks
-            flag = " ALL_HIGH->hover" if out.all_high else ""
+            flag = (" ALL_HIGH->release-turn" if args.output == "dfsm-keyboard"
+                    else " ALL_HIGH->hover") if out.all_high else ""
             print(f"{'ENG' if state['engaged'] else 'off'} {out.action:8s} "
                   f"risk L{r[0]:.2f} S{r[1]:.2f} R{r[2]:.2f}{flag}  "
                   f"{latency:5.0f} ms{'  (slower than ' + str(args.rate_hz) + ' Hz)' if latency > period * 1000 else ''}")
             log.writerow([f"{time.time():.3f}", int(state["engaged"]), out.action,
-                          *(f"{x:.4f}" for x in r), int(out.all_high), *offsets, f"{latency:.0f}"])
+                          *(f"{x:.4f}" for x in r), int(out.all_high), *offsets,
+                          f"{latency:.0f}", args.output, sent_key])
             steps += 1
             if args.max_steps and steps >= args.max_steps:
                 break
@@ -289,9 +332,11 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
-        sender.close()
-        log_file.close()
-        print("Sticks centered, port closed.")
+        try:
+            sender.close()
+        finally:
+            log_file.close()
+        print("Output released and port closed. DFSM may retain its forward speed.")
 
 
 if __name__ == "__main__":

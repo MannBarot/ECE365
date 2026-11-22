@@ -1,0 +1,3 @@
+# Simulator-only extras for the ECE534-drone-methodC inference environment.
+mss==10.2.0
+keyboard==0.13.5

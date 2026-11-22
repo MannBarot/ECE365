@@ -16,9 +16,10 @@ conda env create -f environment.yml
 conda run -n ECE534-drone-methodC python -m pip install -r requirements-windows-cu128.lock.txt
 ~~~
 
-The lock file records the packages actually installed for this verification.
-Its CUDA wheels use the official PyTorch cu128 index. The concise
-requirements.txt files list the direct inference dependencies.
+The lock file records the packages installed for the original inference
+verification. Its CUDA wheels use the official PyTorch cu128 index. The concise
+requirements.txt files list direct inference dependencies. Simulator-only
+extras are listed separately in autonomy/tools/requirements-dfsm.txt.
 
 Cache only the three required Depth Anything files at the pinned revision:
 
