@@ -1,8 +1,7 @@
-"""Keyboard output for the DFSM simulator's motion-controller layout.
+"""Keyboard output for the DFSM simulator's right-stick motion controls.
 
-This is a simulator adapter, not an RC-stick adapter. LEFT/RIGHT become yaw
-turns while the simulator retains its manually chosen forward speed. It never
-starts the motors, takes off, changes speed, or toggles pause.
+The model's three actions become forward, left, and right translations.
+Releasing every key leaves the simulator hovering in place.
 """
 
 from __future__ import annotations
@@ -15,11 +14,11 @@ import threading
 import time
 
 
-ACTION_KEYS = {"LEFT": "delete", "STRAIGHT": None, "RIGHT": "page down"}
+ACTION_KEYS = {"LEFT": "delete", "STRAIGHT": "home", "RIGHT": "page down"}
 
 
 def dfsm_is_foreground() -> bool:
-    """Avoid sending a turn to another application after focus changes."""
+    """Avoid sending motion keys to another application after focus changes."""
     user32 = ctypes.windll.user32
     user32.GetForegroundWindow.restype = wintypes.HWND
     user32.GetWindowTextW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
@@ -30,7 +29,7 @@ def dfsm_is_foreground() -> bool:
 
 
 class DFSMKeyboardSender:
-    """Hold at most one turn key; release on expiry, focus loss, or close."""
+    """Hold at most one motion key; release on expiry, focus loss, or close."""
 
     def __init__(self, keyboard_api=None, foreground=dfsm_is_foreground):
         if keyboard_api is None:
@@ -62,7 +61,7 @@ class DFSMKeyboardSender:
         self.wake.set()
 
     def center(self) -> None:
-        """Release turn keys; DFSM may still keep moving at its stored speed."""
+        """Release all motion keys so DFSM hovers in place."""
         with self.lock:
             self.action = None
             self.expires = 0.0
@@ -120,7 +119,7 @@ def main() -> None:
     if args.capture and not args.capture_region:
         parser.error("--capture needs --capture-region")
     deadline = time.monotonic() + args.wait_focus
-    print("Waiting for the DFSM window to be foreground; no takeoff or speed keys are sent.", flush=True)
+    print("Waiting for the DFSM window to be foreground; only motion keys are sent.", flush=True)
     while not dfsm_is_foreground():
         if time.monotonic() >= deadline:
             parser.error("DFSM was not foreground; no key was sent")
@@ -143,9 +142,9 @@ def main() -> None:
         time.sleep(args.duration / 2 + 0.15)
     finally:
         sender.close()
-    if args.test_action != "STRAIGHT" and sender.press_count == 0:
-        parser.error("focus was lost before a turn key could be sent")
-    print(f"Tested {args.test_action}; all turn keys released.")
+    if sender.press_count == 0:
+        parser.error("focus was lost before a motion key could be sent")
+    print(f"Tested {args.test_action}; all motion keys released.")
 
 
 if __name__ == "__main__":

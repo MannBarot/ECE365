@@ -2,8 +2,8 @@
 
 Captures frames (screen region, capture card/webcam, or a still image), runs the
 Method C model. The serial output uses absolute stick offsets for
-firmware/stick_pwm_autonomy. Optional DFSM output turns LEFT/RIGHT into yaw
-keypresses; STRAIGHT releases the turn key. Nothing is sent until ENGAGE.
+firmware/stick_pwm_autonomy. Optional DFSM output sends Home/Delete/PageDown
+for forward/left/right movement. Nothing is sent until ENGAGE.
 
     python tools\\autonomy_bridge.py --dry-run --source screen --fake-telemetry
     python tools\\autonomy_bridge.py --port COM3 --source screen --fake-telemetry
@@ -16,17 +16,15 @@ Keys (global, work while the sim window has focus):
     F12    quit (release output first)
 
 Safety layers:
-  * Disengaged/expired/all_high -> centered sticks for serial, released turn keys
-    for DFSM. DFSM may continue moving at its stored forward speed.
+  * Disengaged/expired/all_high -> centered sticks for serial, released motion
+    keys for DFSM, so the simulator hovers in place.
   * Serial output sends centered heartbeats; its firmware centers all sticks if
     no heartbeat arrives for 300 ms, clamps offsets, and locks throttle/yaw.
 
-DFSM output is a simulator-only approximation: model LEFT/RIGHT mean lateral
-translation, but the DFSM motion-controller keys Delete/PageDown are yaw turns.
-The simulator maintains its manually selected forward speed even after keys are
-released, on all_high, or after this program exits. Set speed to zero manually
-before and after a test. This script never presses start, takeoff, speed, or
-pause keys.
+DFSM output uses the simulator's right-stick motion-controller keys: Home is
+forward, Delete is left translation, and PageDown is right translation. Releasing
+the keys makes the simulator hover. This script never presses start, takeoff,
+altitude, or pause keys.
 
 Telemetry: DJI Virtual Flight exposes none, and this script has no GPS/IMU feed
 yet. --fake-telemetry feeds fixed values (goal straight ahead, 20 m, zero
@@ -195,7 +193,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", help="Arduino COM port, e.g. COM3")
     ap.add_argument("--output", choices=("serial", "dfsm-keyboard"), default="serial",
-                    help="serial Arduino output or DFSM simulator yaw keys")
+                    help="serial Arduino output or DFSM simulator motion keys")
     ap.add_argument("--dry-run", action="store_true", help="no control output; print decisions only")
     ap.add_argument("--source", choices=["screen", "camera", "image"], default="screen")
     ap.add_argument("--region", help="screen region left,top,width,height (default: whole monitor)")
@@ -249,8 +247,7 @@ def main():
 
     if args.output == "dfsm-keyboard" and not args.dry_run:
         sender = DFSMKeyboardSender()
-        print("DFSM: LEFT=Delete yaw, RIGHT=PageDown yaw, STRAIGHT=no turn key.")
-        print("DFSM keeps its manually set speed even on STOP/all_high; set it to zero yourself.")
+        print("DFSM: LEFT=Delete, STRAIGHT=Home, RIGHT=PageDown; release=hover.")
     else:
         sender = StickSender(None if args.dry_run else args.port, rate_hz=20.0)
     state = {"engaged": False, "quit": False}
@@ -317,8 +314,7 @@ def main():
                 else:
                     sender.set(offsets, args.command_ttl)
             r = out.risks
-            flag = (" ALL_HIGH->release-turn" if args.output == "dfsm-keyboard"
-                    else " ALL_HIGH->hover") if out.all_high else ""
+            flag = " ALL_HIGH->hover" if out.all_high else ""
             print(f"{'ENG' if state['engaged'] else 'off'} {out.action:8s} "
                   f"risk L{r[0]:.2f} S{r[1]:.2f} R{r[2]:.2f}{flag}  "
                   f"{latency:5.0f} ms{'  (slower than ' + str(args.rate_hz) + ' Hz)' if latency > period * 1000 else ''}")
@@ -336,7 +332,7 @@ def main():
             sender.close()
         finally:
             log_file.close()
-        print("Output released and port closed. DFSM may retain its forward speed.")
+        print("Output released and port closed. DFSM motion keys released.")
 
 
 if __name__ == "__main__":

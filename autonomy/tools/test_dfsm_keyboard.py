@@ -78,13 +78,13 @@ class DFSMKeyboardTests(unittest.TestCase):
         finally:
             sender.close()
 
-    def test_straight_never_presses_key(self):
+    def test_straight_presses_home_then_releases(self):
         keys = FakeKeyboard()
         sender = DFSMKeyboardSender(keyboard_api=keys, foreground=lambda: True)
         try:
             sender.set("STRAIGHT", 0.05)
-            time.sleep(0.08)
-            self.assertEqual(keys.snapshot(), [])
+            wait_for(lambda: len(keys.snapshot()) == 2)
+            self.assertEqual(keys.snapshot(), [("down", "home"), ("up", "home")])
         finally:
             sender.close()
 

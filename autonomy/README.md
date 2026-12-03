@@ -13,7 +13,7 @@ autonomy/
   firmware/stick_pwm_autonomy/    NEW: absolute setpoints + 300 ms watchdog + offset clamps
   tools/keyboard_control.py       copy of the manual keyboard tool (works with stick_pwm_test only)
   tools/autonomy_bridge.py        frame capture → model → serial or DFSM keyboard output
-  tools/dfsm_keyboard.py          DFSM keyboard yaw output and isolated key test
+  tools/dfsm_keyboard.py          DFSM right-stick output and isolated key test
   tools/inspect_dfsm_input.py     capture RGB/depth diagnostics without control output
   model/                          the Method C handoff (model.pt, interface, smoke test)
   logs/                           CSV log for every bridge run
@@ -47,13 +47,10 @@ conda run -n ECE534-drone-methodC python -B autonomy\model\rgb_inference_test.py
 
 ## DFSM simulator keyboard output
 
-The DFSM motion-controller layout observed on this Windows computer uses
-Delete for a left yaw turn and PageDown for a right yaw turn. STRAIGHT releases
-both keys while DFSM continues at its manually set speed. Model LEFT/RIGHT
-mean **lateral translation**, so this turn mapping is only a simulator wiring
-approximation and does not preserve the training action semantics. The adapter
-does not press start, takeoff, speed, altitude, or pause keys. Releasing keys,
-including on `all_high`, does **not** stop DFSM's persistent forward motion.
+The DFSM right-stick motion layout uses Home for forward, Delete for left
+translation, and PageDown for right translation. Releasing all three keys makes
+the drone hover in place, including on `all_high` and STOP. The adapter does
+not press start, takeoff, altitude, or pause keys.
 
 Install the two simulator-only dependencies in the tested Conda environment:
 
@@ -61,15 +58,15 @@ Install the two simulator-only dependencies in the tested Conda environment:
 conda run -n ECE534-drone-methodC python -m pip install -r autonomy\tools\requirements-dfsm.txt
 ~~~
 
-First test a short turn key while the DFSM window is foreground and the
-simulator is paused. No key is sent if another window is foreground:
+First test a short motion key while the DFSM window is foreground. No key is
+sent if another window is foreground:
 
 ~~~powershell
 conda run -n ECE534-drone-methodC python -B autonomy\tools\dfsm_keyboard.py --test-action LEFT --duration 0.75
 ~~~
 
 The bridge has an optional `--output dfsm-keyboard` mode. It starts disengaged;
-F9 engages, F10/Esc releases turn keys, and F12 exits. It requires a positive
+F9 engages, F10/Esc releases motion keys, and F12 exits. It requires a positive
 `--max-steps`, screen input, and `--fake-telemetry` until telemetry is integrated.
 For example, from the repository root:
 
@@ -78,10 +75,10 @@ conda run -n ECE534-drone-methodC python -B autonomy\tools\autonomy_bridge.py --
 ~~~
 
 The example region matches one 1920×1080 two-window layout and must be checked
-again if the windows move. Set DFSM speed to zero manually before/after a test.
+again if the windows move.
 This path has no real telemetry and is not a validated navigation controller.
 On the tested DFSM water scene, every model decision was `all_high`, so the
-bridge requested no turn keys. Do not use this example for unattended flight.
+bridge requested no motion keys. Do not use this example for unattended flight.
 
 To inspect exactly what reaches the model, capture one frame without control
 output. RGB, normalized depth, and risk reports go under the ignored `logs/`
