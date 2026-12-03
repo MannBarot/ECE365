@@ -1,0 +1,3 @@
+Depth Anything V2 Small: authors Lihe Yang et al.; upstream https://github.com/DepthAnything/Depth-Anything-V2 and https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf . Small model license: Apache2.0; full license and upstream model card included. Local snapshot revision5426e4f0f36572d16453bbda7a8389317b1bef99.
+AFN policy and benchmark code: AFN course project team, including ld331/Skye and shared benchmark contributors. This export preserves source/provenance for project deployment and does not assign a new public license to project code.
+Python/PyTorch/Transformers/OpenCV dependencies are installed separately under their own licenses. No DJI/Unreal binaries are redistributed.

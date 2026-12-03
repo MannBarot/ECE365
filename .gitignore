@@ -12,3 +12,6 @@ autonomy/logs/
 .idea/
 Thumbs.db
 .DS_Store
+
+# Local archive; extracted Method A bundle is versioned below autonomy/method_a.
+/AFN_MethodA_Best_4701019.zip

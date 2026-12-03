@@ -1,0 +1,27 @@
+硬件组接入说明
+
+已实现：图像/深度/遥测输入→确定性PPO动作→导航意图JSON；本包不发送物理信号。
+尚未实现：实时视频采集、真实遥测接收、Virtual Flight内参/状态接口、遥控器协议、目标速度→遥控器通道闭环。
+这些信息没有出现在当前项目资料中，不能用任意默认串口帧或电压替代。
+
+接入位置
+继承afn_local.hardware.ControllerAdapter，实现send(intent)和stop()。
+输入不是PWM，而是schema=afn.navigation_intent.v1：
+ timestamp_s、valid_for_s、action_id、velocity_ned_mps、velocity_body_xy_mps、heading_setpoint_rad、altitude_setpoint_m。
+hardware_output_enabled=False表示本包处于离线输出模式，不能仅改为True就认为硬件已适配。
+本地闭环调用者负责：读最新画面和同步遥测→相机投影→Pipeline.step→navigation_intent→经过标定的低层控制器→适配器。
+heading_setpoint在一次任务开始时设置为初始yaw+bearing，后续保持，不要每帧更新。
+
+硬件组需补充
+1. 通信类型：USB串口/HID/其他；端口、波特率、帧格式、校验、ACK及更新频率。
+2. 各通道对应roll/pitch/yaw/throttle，方向、单位、电压/PWM范围、中立点、死区和饱和。
+3. 运行模式及其通道物理含义；速度目标与倾角/角速度/油门的转换与反馈控制。
+4. 真实位置、目标、机体速度/世界速度、yaw、离地高度的来源、坐标系及采样延迟。
+5. 手动接管、独立于Python的硬件看门狗、断线/卡死/过期命令的行为。
+
+重要边界
+训练使用SimpleFlight速度控制；几何近似Avata不等于真实Avata动力学已经标定。
+目标速度0不是所有通道电压0，也不是油门归零；不能把JSON中的零速度当作电机停转指令。
+默认0.5秒有效期来自模拟器命令到期设置，只是元数据；本包没有实现硬件看门狗，必须由适配层/下位机执行并实测。
+先断开动力/按硬件组台架流程验证通道方向、中立与接管，再在模拟闭环检查响应和延迟。
+用于实机前需要标定画面链路、动作响应和状态估计；本包不是已完成实机验证的自动飞行系统。

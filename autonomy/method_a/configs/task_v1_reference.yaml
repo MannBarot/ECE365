@@ -1,0 +1,98 @@
+# AFN benchmark task config, contract v1 (v1-draft-6). Values marked TBD in the contract are
+# working defaults here and may change at the freeze; every run records this file's hash.
+task_version: v1
+env_version: 0.3.1
+
+vehicle:
+  model: dji-avata-1-geometry-approx     # target geometry; sim body is SimpleFlight (below)
+  sim_body: simpleflight-default
+  collision_geometry_id: simpleflight-default-scale0.25@cosys-airsim-3.5.0-blocks
+  r_design_m: 0.12728
+  r_phys_m: 0.152                         # C1 at body_scale 0.25: 0.126 along body axes, 0.152 diagonals; disc = max
+  body_scale: 0.25                        # uniform actor scale of the sim body; scales its collision body and camera mount
+
+control:
+  control_mode: realtime
+  dt_s: 0.1
+  cmd_expiry_s: 0.5                       # AirSim hovers if no new command within this time
+  overrun_factor: 1.5                     # step period > factor * dt -> overrun
+  altitude_agl_m: 1.5
+  altitude_kp: 2.0
+  max_vz_mps: 1.5
+  heading_rule: fixed_at_reset            # yaw held at the start->goal direction (TBD)
+  disturbances: false                     # no artificial delay / action replacement in v1
+  velocity_gains_xy: {kp: 0.5, ki: 0.0, kd: 0.0}   # design choice (M0): no overshoot; Cosys default kp 0.2 is slow
+
+actions:                                  # ID -> name; IDs are stable after the freeze
+  0: LEFT
+  1: STRAIGHT
+  2: RIGHT
+speeds:
+  v_fwd_mps: 0.5
+  v_lat_mps: 0.5
+
+camera:
+  name: front_center
+  profile: configs/camera/avata1_jpg_brown4_rectified_v1.json   # Skye 2026-10-27: Avata 1 JPG calibration
+  raw_size: [256, 144]                    # rendered (width, height), pinhole, before projection to the profile's K
+  fov_deg: 110.0                          # render FOV with margin; effective FOV after projection 105.8 x 73.4 deg
+  input_size: [224, 126]                  # model input = rectified pinhole image with the profile's K
+  mount_m: [0.25, 0.0, -0.20]             # in settings.json; effective (0.0625, 0, -0.05) after body_scale 0.25
+  calibrated: preliminary                 # intrinsics from JPG stills; video mode, gimbal pitch, mount not measured
+
+perception:
+  depth_source: est                       # est | gt | none
+  depth_model_id: depth-anything/Depth-Anything-V2-Small-hf
+  depth_preproc_version: gpu-bicubic-v1
+  stack_K: 3
+  stack_stride: 5
+  record_all: false                       # true: capture rgb + depth_gt and compute depth_est every step (info['record'])
+
+labels:
+  m_safe_m: 0.10
+  motion_model_id: kin-lag-v1             # M0 (kp 0.5, scale 0.25): random p95 0.035 m at H10, 0.040 m at H15
+  tau_s: 0.25
+  dead_s: 0.20
+  epsilon_m: 0.04
+  d_nom_s: 0.02                           # nominal state->command latency for label timing
+  horizon_steps: 10
+
+task:
+  region_center_world: [0.0, -210.0]      # = spawn; every corridor lies inside this disc
+  region_radius_m: 55.0
+  profiles:
+    learn10: {length_m: [10.0, 10.0], bearing: fixed, bearing_rad: 0.0}
+    formal:  {length_m: [20.0, 40.0], bearing: uniform}
+  corridor:                               # along-track s from the start, cross-track c (right of the start->goal line)
+    back_m: 5.0                           # s in [-back, L + front]
+    front_m: 5.0
+    half_width_plant_m: 8.0               # trees planted here = coverage
+    half_width_bounds_m: 6.0              # out_of_bounds beyond this
+  start_goal_clearance_m: 1.0             # trunk surface to start / goal
+  feasibility: {grid_m: 0.1, max_resamples: 50}
+  splits: {val: [0, 99], test: [0, 99]}   # index ranges per profile/density; train: any index
+  scene_cache: scenes                     # val/test scenes are stored as JSON here and loaded from it
+  fixed_obstacles: configs/scene_map_blocks.json
+  success_radius_m: 0.5
+  physical_collision_terminates: true    # false with collision passthrough: log AirSim events only
+  timeout_factor: 3.0                     # T_max = ceil(factor * L / (v_fwd * dt))
+
+forest:
+  model: duke-summary-v1                  # adopted 2026-10-27; proposal notes/duke_summary_v1_proposal.md
+  source: Song et al. 2010, Remote Sens. Environ. 114:1099-1107, Table 2(b) (data/forest/README.md)
+  plots_file: data/forest/song2010_table2b_duke.csv
+  excluded_plots: [9, 11]                 # regenerating hardwood stands, excluded as outliers by the paper too (Skye)
+  levels:                                 # density tertiles of the remaining 19 plots (Skye); a scene draws one plot uniformly
+    sparse: [19, 5, 8, 14, 12, 2]
+    medium: [10, 13, 17, 20, 16, 18, 21]
+    dense: [6, 7, 4, 15, 1, 3]
+  dbh_distribution:                       # ASSUMPTION: the paper gives only the plot mean DBH
+    type: lognormal_truncated             # mean above min_cm equals the plot's mean DBH
+    cv: 0.4                               # provisional, configurable (Skye); to check with Duke Forest tree-level data
+    min_cm: 6.4                           # the paper's DBH threshold
+    max_cm: 80.0
+  spatial_model: csr-nonoverlap           # ASSUMPTION: uniform random positions, no overlap (no stem maps available)
+  tilt:                                   # ASSUMPTION (Skye's suggestion, 2026-10-27): no tilt data; reference repo used +-5 deg
+    max_deg: 5.0                          # tilt ~ U(0, max_deg), lean direction ~ U(0, 2 pi); separate random stream
+  trunk_height_m: 8.0
+  placement_attempts: 50

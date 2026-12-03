@@ -1,0 +1,7 @@
+transformers==5.7.0
+numpy==2.4.1
+opencv-python-headless==5.0.0.93
+safetensors==0.8.0
+Pillow==12.3.0
+huggingface-hub==1.33.0
+PyYAML==6.0.3

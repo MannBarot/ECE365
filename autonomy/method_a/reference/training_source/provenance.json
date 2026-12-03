@@ -1,0 +1,32 @@
+{
+  "base_checkpoint": "/hpc/group/coursesf26ece365/afn_autonomous_forest_flight_navigation/projects/ue_airsim_drone_rl/runs/ld331/method_a_v1_20261103/runs/train/checkpoints/step_800954.pt",
+  "base_checkpoint_sha256": "e454567a939d529512c2aaffc7e9d82ee0c37830c24de95968a510f118b8047f",
+  "base_steps": 800954,
+  "base_source": "/hpc/group/coursesf26ece365/afn_autonomous_forest_flight_navigation/projects/ue_airsim_drone_rl/runs/ld331/method_a_v1_20261103",
+  "base_source_hashes": {
+    "model.py": "351a6a7aad8ecdbf1c82f26c2b673c791dd0417a6bd9d5d805ce67d1b99589db",
+    "config.json": "77b17c72a6d8575f43f296f18586be173521df221777c49da0986bc4f7808c15",
+    "monitor.py": "beb2de1a8305095c416aa3e423e1c6ad14f5ea513872f1dbad83c9490d3bb8a8",
+    "train.py": "45880ae0b631c3fb70913fb7cc9738fbe43df578ca5350dfd9353f92c475d87b",
+    "run.sbatch": "40e60aa05361a56f3c7702145b88bd7d14ab7170612d96b0a24d374c414c9edf",
+    "video.py": "130cb36b9eae40d78e1f8bc7da0ff2acb52c6b757cd68fe5c642383c1b8e2bf1",
+    "policy.py": "d7b7833d48e0552ce0d62afa6ea143f0005039f194ffbf37431e14d5e08e9e4e",
+    "test_method_a.py": "3dab604fab8a0d3efcdad228ae57d6ec93e15b5395cc9afb0a5c4b3b7f0c1c5c"
+  },
+  "benchmark_source": {
+    "afn_benchmark/motion.py": "1e3a9735be9b5b9e475cf37b8f568b6af62925b7d7f387bc7cbb8a756edc29d6",
+    "afn_benchmark/baselines.py": "b762d650298963bf682f5436e885f1c04af23f050f63f1f07c7980996690ecae",
+    "afn_benchmark/rl.py": "c5bb53924ad27f9d9625ef19cd5dd587dbacfb745465a4c09bb9dd915e5e951a",
+    "afn_benchmark/camera.py": "bc173076113315c7a4e74d1efadcae25b4dc842a7bdd25cc287bdcc93d99eae6",
+    "afn_benchmark/config.py": "a75bc0c4183a1b12bc8f87eca9a780fa175f4645ea22659b6a2228f1655a3154",
+    "afn_benchmark/scenes.py": "1aa492da0db68c13a64cde8588352d27d7f95363befb2710dded7b9df366c489",
+    "afn_benchmark/__init__.py": "58a6208f3fc9cf1f6a58895d355eb09f54e53e5e1fe0a5656532357cb240acbe",
+    "afn_benchmark/env.py": "194a9183aad2e4ccb5f878f6d3da81fe528e19e0bd00ad5131f157e184e06450",
+    "afn_benchmark/evaluate.py": "f5a91eafa40331fa98c127360590b8330aa103b0947e97e393141e216da09026",
+    "configs/task_v1.yaml": "a9e97bd65f43d25830fd95cdd92cfa71d16198217739757243849c6032e4e062",
+    "configs/scene_map_blocks.json": "d1130e5da5248bacf2b440a517b7de9c0a76b0bf5b10e3581ca6d1f5baa9e9d2",
+    "configs/forest_duke_summary_v1_draft.yaml": "40e750cea05098279f1df95463cb014442ddd812dad7a2e95a32dcd194d1afe0",
+    "configs/camera/avata1_jpg_brown4_rectified_v1.json": "07d38fb0f112397c93519baf2f7e62798bcc3ed65d9e6c0e71168c8f800a46d4",
+    "data/forest/song2010_table2b_duke.csv": "7d344ff891ef6106d6524c4da22300b114b615fd92ebb75852425d5e6fb26328"
+  }
+}

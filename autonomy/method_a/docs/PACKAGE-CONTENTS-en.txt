@@ -1,0 +1,8 @@
+Portable runtime: afn_local/*, infer.py, replay_rgb.py, weights/policy_state_dict.pt, depth_model/*, configs/camera_profile.json.
+No AirSim, Slurm, /hpc paths or model download is required by runtime after dependencies are installed.
+Reference/training and benchmark snapshots retain original absolute paths intentionally for audit, not local execution. They do not include Unreal binaries, complete training dataset or all checkpoint generations.
+Full original selected training checkpoint is included for provenance; it is not the5000000-step latest checkpoint. Resume use requires the original DCC environment/data layout or an explicit port. Do not load untrusted pickle checkpoints.
+The inference state dict can be loaded with weights_only=True and requires no optimizer/RNG or custom pickle classes.
+Dependencies are not vendored; internet is needed for initial Python package installation. Windows and3050Ti have not been tested here.
+No hardware driver, serial protocol, automatic takeoff or armed signal output is implemented.
+Data examples use genuine simulator images but synthetic telemetry; they only test software wiring.

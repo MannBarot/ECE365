@@ -1,0 +1,48 @@
+{
+  "all": {
+    "n": 300,
+    "success": 208,
+    "timeout": 0,
+    "collision": 92,
+    "out_of_bounds": 0,
+    "stalled_timeout": 0,
+    "best_progress": 0.8442507579867031,
+    "end_progress": 0.8442315954434444,
+    "runtime_valid": true
+  },
+  "by_density": {
+    "sparse": {
+      "n": 100,
+      "success": 89,
+      "timeout": 0,
+      "collision": 11,
+      "out_of_bounds": 0,
+      "stalled_timeout": 0,
+      "best_progress": 0.9456323150408337,
+      "end_progress": 0.9456059168079114,
+      "runtime_valid": true
+    },
+    "medium": {
+      "n": 100,
+      "success": 72,
+      "timeout": 0,
+      "collision": 28,
+      "out_of_bounds": 0,
+      "stalled_timeout": 0,
+      "best_progress": 0.8506758330353367,
+      "end_progress": 0.8506682225485216,
+      "runtime_valid": true
+    },
+    "dense": {
+      "n": 100,
+      "success": 47,
+      "timeout": 0,
+      "collision": 53,
+      "out_of_bounds": 0,
+      "stalled_timeout": 0,
+      "best_progress": 0.7364441258839386,
+      "end_progress": 0.7364206469739,
+      "runtime_valid": true
+    }
+  }
+}

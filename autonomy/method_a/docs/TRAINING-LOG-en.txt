@@ -1,0 +1,42 @@
+METHOD A: ORIGINAL-BASELINE CONTINUATION TO 5M / VALIDATION PLATEAU
+Prepared 2026-11-12, America/New_York. Owner: ld331. Implemented via Codex.
+
+Authorization and prerequisites
+The user requested finishing both fine-tuning arms before memory work and continuing the ORIGINAL 800,954-step model. Both arms and comparison completed on Nov 10. Control 0.10m: 184/300 VAL successes (61.3%); early-warning 0.30m: 179/300 (59.7%). No timeout/bounds, both runtime-valid. This run does not substitute either fine-tuned artifact.
+
+Source and checkpoint
+Original method_a_v1_20261103/runs/train/checkpoints/step_800954.pt
+SHA256 e454567a939d529512c2aaffc7e9d82ee0c37830c24de95968a510f118b8047f.
+Inherit model, Adam moments, Python/NumPy/Torch/CUDA RNG and train cursor 1562, update 596. Cumulative cap exactly 5,000,000 TRAINING environment steps (4,199,046 additional). Validation, diagnostics, videos and acceptance steps are excluded. End-of-budget partial episode is explicitly truncated and bootstraps V(final_obs); it is not counted as timeout/collision and has no terminal penalty. Whole episodes otherwise preserved; milestone steps may exceed their nominal boundary by one rollout.
+
+Unchanged task and inputs
+Frozen env v0.3.1 and config cf4e44b0175185c6d14a2a624343e696f6c4b67f3f5da48d2dd9f7e1f6596506.
+Formal 20-40m scenes, new deterministic training IDs, sparse/medium/dense cycling; original Avata geometry/camera calibration. Three predicted-depth frames plus public goal/state; no privileged policy inputs. Original LEFT/STRAIGHT/RIGHT translations, 0.5m/s, 10Hz. No new curriculum or geometry changes.
+Reward: 2*radial_progress -0.005 -0.02*clip((0.10-clearance)/0.10,0,1); +20 success; -20 collision/bounds; 0 timeout terminal reward.
+
+PPO parameters
+rollout target 1024, complete episodes except final budget cap; batch 64; epochs 5; gamma .997; GAE lambda .95; clipping .2; target KL .02 (stop at 1.5x); entropy .01; value coefficient .5; grad norm .5; Adam eps 1e-5. Learning rate extends continuously from baseline terminal 3e-5 at step800954 to 1e-5 at step5000000; no reset to 1e-4. Architecture unchanged. All machine-readable parameters in config.json. Initial state retains baseline RNG, not a new seed reset.
+
+Memory evidence, corrections and limitation
+Previous 4.46h final evaluation: Unreal RSS ~2.56 ->12.22GiB, Python ~1.747 ->1.779GiB. Dominant growth is native simulator memory; allocation site not identified. No claim that the packaged Unreal/AirSim native leak is repaired.
+Retain the verified mini-batch-only image gather (no full concatenated rollout copy), drop stale rollout references after PPO updates, and bound in-checkpoint episode history to 500. Durable per-update episode receipts retain complete continuation data on disk; no training samples discarded by this history cap. Explicitly close the RPC client at worker end. Atomic PPO commit remains authoritative; interrupted uncommitted rollout is discarded and rerun from saved cursor/RNG.
+Operational containment: recreate BOTH Python worker and Unreal after >=10k committed steps, or at a safe boundary after 45min / Python RSS16GiB / cgroup40GiB. Full VAL persists each completed scene, so it can span fresh simulators. Process-group cleanup uses TERM then KILL for owned simulator descendants. External watcher logs every10s, recording process RSS/VMS and cgroup usage/anon/file/OOM events. At48GiB cgroup or summed process RSS, send TERM to training worker; after60s escalate to KILL. Allocation64GiB. Hard watchdog may discard only uncommitted work. Infra failures do NOT count as convergence.
+Short acceptance diagnostic contrasts idle30s, fixed-camera60s, six scene resets and diagnostic engine GC, with actor counts and memory snapshots. Diagnostic GC is not enabled during production training. Short probes cannot establish long-run leak freedom. Native allocation repair remains a separate unresolved investigation; bounded worker lifetime prevents the previously observed uninterrupted growth reaching job limits.
+
+Validation, videos, graphs
+Every20k cumulative steps (first >=820k): deterministic 12-scene VAL, indices0-3/density, for stagnation diagnostics. Every100k (first >=900k) and at5M: full fixed300 formal VAL indices0-99/density; successful/invalid runtime results marked separately. Runtime-invalid checkpoints cannot be selected or count toward plateau. Full VAL includes diagnostic scenes; it is a development/selection set, not an unbiased TEST estimate.
+Each full milestone saves checkpoint and FPV + third-person replay videos for val0 sparse, medium, dense (6 MP4s), in videos/step_N. Replays not mixed into numeric validation. Selection maximizes success, then fewer collisions/timeouts, with earliest ties; baseline retained if no valid improvement. No TEST access or automatic final-version declaration.
+monitor/training_monitor.png and validation_curve.png refreshed each completed validation and at end. Complete per-step compressed traces under /work/ld331/afn/continuation_5m_20261112; checkpoints, receipts, metrics and videos under this run's runs/train. Commits are authoritative; monitor/updates.jsonl is append-only telemetry and can contain retry duplicates; updates.csv and episodes.csv rebuilt from committed receipts on validation.
+
+Timeout/stagnation detection (distinct from convergence)
+A valid 10-second window is stagnant if net radial progress<0.2m while goal distance>0.5m. Three successive 12-scene diagnostics must each show >=8 timeouts, <=2 successes, >=6 stalled timeouts and <.05 change in mean best/end progress. Then evaluate60 matched VAL indices20-39/density against original baseline: require >=36 timeouts, <=12 successes, >=half timeouts with >.4 stagnation, <3 extra successes, and <.05 paired progress improvement. Confirmed condition stops as confirmed_timeout_stagnation, never as convergence.
+
+Predefined operational convergence rule
+Not considered before cumulative1.5M. Require six consecutive full300 checkpoints all runtime-valid, success range<=5pp, improvement in best success across the window<2pp, every success score >=original158/300, newest within2pp of best-ever valid continuation, newest per-density success no more than10pp below best checkpoint, all recent timeout rates<=2%, newest timeout increase<=2pp and stagnation increase<=5pp vs window start. This declares a candidate only. The next distinct100k checkpoint must still satisfy the rule with <2pp best-success gain since candidate; only then stop as confirmed_validation_plateau. Thus earliest possible plateau stop is approximately1.6M. Stable collapse or invalid timing is not convergence. This operational plateau is not proof of global optimality; one seed and reused VAL cannot establish generalization.
+
+Execution safety
+CPU tests cover inherited optimizer/RNG/cursor, PPO gather equivalence, exact final cap with bootstrap, runtime-invalid/low-performance plateau rejection, and validation RNG neutrality. GPU acceptance must complete a96-step disposable training continuation, restart the simulator, reload exactly that checkpoint, pass3 valid formal VAL episodes and write both video views. Acceptance checkpoint never used as production parent. Source/checkpoint/benchmark hashes gate every allocation and worker. No shared source/env changes or package installs.
+Long allocations use one2080 GPU,8CPU,64GiB,6-day maximum with a finite successor chain. Each exits before allocation end, saves status and resumes via the next dependent job. Three consecutive worker errors create BLOCKED.json to prevent successors blindly retrying. Scavenger preemption may require manual recovery if it occurs outside a committed worker boundary or dependency cannot run. Training stops at5M or confirmed plateau; an operational failure can stop earlier and requires inspection.
+
+CAMERA CORRECTION 2026-11-12 BEFORE FIRST EXECUTION
+All five jobs held while pending. Replaced fixed back_center offset with measured attachment translation/rotation/scale calibration and per-frame rear4m/above2m camera tracking. Corrects the approximately180-degree mount mismatch seen in old recording orientation vs vehicle travel yaw. Geometry gates require behind>=3.65m, above>=1.65m, pointing cosine>=.98, offset error<=.35m. Added camera geometry tests;23 total CPU tests pass. Source manifest refreshed; old manifest/video/test retained in camera_revision_20261112. No model, optimizer, reward, task or training schedule changes. GPU acceptance remains mandatory for revised code.

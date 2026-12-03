@@ -1,0 +1,79 @@
+{
+  "seed": 331,
+  "total_steps": 5000000,
+  "rollout_target": 1024,
+  "batch_size": 64,
+  "n_epochs": 5,
+  "lr_start": 3e-05,
+  "lr_end": 1e-05,
+  "gamma": 0.997,
+  "gae_lambda": 0.95,
+  "clip": 0.2,
+  "target_kl": 0.02,
+  "ent_coef": 0.01,
+  "vf_coef": 0.5,
+  "max_grad_norm": 0.5,
+  "scratch": "/work/ld331/afn/continuation_5m_20261112",
+  "ffmpeg": "/hpc/group/coursesf26ece365/afn_autonomous_forest_flight_navigation/shared/tools/ffmpeg/ffmpeg",
+  "network": {
+    "conv_channels": [
+      32,
+      64,
+      64
+    ],
+    "kernel": [
+      5,
+      3,
+      3
+    ],
+    "stride": [
+      2,
+      2,
+      1
+    ],
+    "padding": [
+      2,
+      1,
+      1
+    ],
+    "pool": [
+      8,
+      14
+    ],
+    "image_features": 256,
+    "low_features": 64,
+    "actor": [
+      128,
+      128
+    ],
+    "critic": [
+      128,
+      128
+    ],
+    "low_scaling": "distance/40, sin/cos bearing, vx/.5,vy/.5,vz/1.5,sin/cos yaw,(altitude-1.5)/1.5"
+  },
+  "monitor_version": "continuation-v1",
+  "lr_origin": 800954,
+  "reward_margin_m": 0.1,
+  "segment_steps": 10000,
+  "max_worker_seconds": 2700,
+  "soft_rss_gib": 16,
+  "soft_cgroup_gib": 40,
+  "hard_cgroup_gib": 48,
+  "eval_interval": 20000,
+  "full_eval_interval": 100000,
+  "plateau_min_steps": 1500000,
+  "plateau_window": 6,
+  "plateau_min_gain": 0.02,
+  "plateau_range": 0.05,
+  "plateau_near_best": 0.02,
+  "plateau_density_drop": 0.1,
+  "plateau_timeout_increase": 0.02,
+  "plateau_stagnation_increase": 0.05,
+  "baseline_success": 0.5266666666666666,
+  "baseline_density": [
+    0.65,
+    0.54,
+    0.39
+  ]
+}

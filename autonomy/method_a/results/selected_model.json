@@ -1,0 +1,11 @@
+{
+  "checkpoint": "/hpc/group/coursesf26ece365/afn_autonomous_forest_flight_navigation/projects/ue_airsim_drone_rl/runs/ld331/continuation_5m_20261112/runs/train/checkpoints/step_4701019.pt",
+  "sha256": "87913eb04e2e3c175d04c02e5c7cfedd5b0306e618f157adfe7a3f2ec139f9a8",
+  "status": "awaiting_owner_final_version_declaration",
+  "test_accessed": false,
+  "score": [
+    208,
+    -92,
+    0
+  ]
+}

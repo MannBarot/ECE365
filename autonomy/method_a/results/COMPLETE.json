@@ -1,0 +1,5 @@
+{
+  "steps": 5000000,
+  "reason": "cumulative_step_cap",
+  "selected_checkpoint": "/hpc/group/coursesf26ece365/afn_autonomous_forest_flight_navigation/projects/ue_airsim_drone_rl/runs/ld331/continuation_5m_20261112/runs/train/checkpoints/step_4701019.pt"
+}

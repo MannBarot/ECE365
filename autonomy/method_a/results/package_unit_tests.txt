@@ -1,0 +1,10 @@
+test_goal_frame_translation_matches_benchmark (test_runtime.RuntimeTests.test_goal_frame_translation_matches_benchmark) ... ok
+test_history_stride_and_padding (test_runtime.RuntimeTests.test_history_stride_and_padding) ... ok
+test_missing_invalid_inputs_rejected (test_runtime.RuntimeTests.test_missing_invalid_inputs_rejected) ... ok
+test_ned_to_body_and_no_hardware_default (test_runtime.RuntimeTests.test_ned_to_body_and_no_hardware_default) ... ok
+test_weights_and_predictions_match_original (test_runtime.RuntimeTests.test_weights_and_predictions_match_original) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.173s
+
+OK

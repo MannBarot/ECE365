@@ -1,0 +1,30 @@
+{
+  "export_date": "2026-12-01 America/New_York",
+  "method": "A PPO depth3",
+  "checkpoint_steps": 4701019,
+  "training_finished_steps": 5000000,
+  "original_checkpoint_sha256": "87913eb04e2e3c175d04c02e5c7cfedd5b0306e618f157adfe7a3f2ec139f9a8",
+  "inference_weights_sha256": "7157f516cc89146ec468a518693a3ab657bfe4547a52bc5ad96c6bd6724271ce",
+  "config_hash": "cf4e44b0175185c6d14a2a624343e696f6c4b67f3f5da48d2dd9f7e1f6596506",
+  "selection": "Best runtime-valid 300-scene formal VAL; not independently tested; no convergence claim",
+  "val_success": 208,
+  "val_n": 300,
+  "original_checkpoint_path": "/hpc/group/coursesf26ece365/afn_autonomous_forest_flight_navigation/projects/ue_airsim_drone_rl/runs/ld331/continuation_5m_20261112/runs/train/checkpoints/step_4701019.pt",
+  "depth_model": "depth-anything/Depth-Anything-V2-Small-hf",
+  "depth_revision": "5426e4f0f36572d16453bbda7a8389317b1bef99",
+  "depth_input_hw": [
+    294,
+    518
+  ],
+  "tested_versions": {
+    "torch": "2.9.1",
+    "torchvision": "0.24.1",
+    "transformers": "5.7.0",
+    "numpy": "2.4.1",
+    "opencv-python-headless": "5.0.0.93",
+    "safetensors": "0.8.0",
+    "Pillow": "12.3.0",
+    "huggingface-hub": "1.33.0",
+    "PyYAML": "6.0.3"
+  }
+}

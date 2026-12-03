@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "profile_id": "avata1-jpg-brown4-rectified-v1-20261027",
+  "adopted_by_user": true,
+  "calibration_status": "preliminary_not_metric_validated",
+  "calibration_sha256": "8f2c12508fe9aeb8a61c1fef1098f10e004e032b522e2dc6d568d2229fd5ff6e",
+  "source_device": "DJI Avata 1",
+  "source_image_size": [
+    4000,
+    2250
+  ],
+  "source_camera_matrix": [
+    [
+      1512.4643115774015,
+      0.0,
+      2074.2522926534057
+    ],
+    [
+      0.0,
+      1507.2849732180516,
+      1082.2411808713898
+    ],
+    [
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "output_size": [
+    224,
+    126
+  ],
+  "output_camera_matrix": [
+    [
+      84.6980014483345,
+      0.0,
+      115.68612838859073
+    ],
+    [
+      0.0,
+      84.4079585002109,
+      60.133506128797826
+    ],
+    [
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "distortion_order": [
+    "k1",
+    "k2",
+    "p1",
+    "p2",
+    "k3"
+  ],
+  "distortion_coefficients": [
+    -0.08589798422662831,
+    -0.001710272941116593,
+    -0.008093953780150558,
+    0.0076270012438678265,
+    0.0
+  ],
+  "pixel_convention": "integer pixel centres; OpenCV resize half-pixel c_new=s*(c+0.5)-0.5",
+  "image_space": "rectified_pinhole",
+  "rectified_fov_deg": [
+    105.75550560688362,
+    73.44576364287943
+  ],
+  "measured_square_size_mm": 28.5,
+  "video_and_link_use": "user_adopted_same_intrinsics_assumption",
+  "video_and_link_validated": false,
+  "camera_mount_calibrated": false,
+  "recording_mode": null,
+  "electronic_stabilization": null,
+  "measured_gimbal_pitch_deg": null,
+  "simulator": {
+    "raw_size": [
+      256,
+      144
+    ],
+    "fov_deg": 110.0,
+    "camera_matrix": [
+      [
+        89.62656489084286,
+        0,
+        127.5
+      ],
+      [
+        0,
+        89.62656489084286,
+        71.5
+      ],
+      [
+        0,
+        0,
+        1
+      ]
+    ],
+    "distortion_coefficients": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "purpose": "overscan then map RGB and DepthPlanar to output K",
+    "projection_verified_in_simulator": false
+  }
+}

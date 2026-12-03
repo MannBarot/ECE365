@@ -1,0 +1,44 @@
+本地推理接口（当前已训练策略）
+
+A. 直接深度输入
+  from afn_local.runtime import Policy
+  policy=Policy(device="cuda")
+  policy.warmup()
+  result=policy.predict(depth_est, goal, state)
+
+depth_est: float32[3,126,224]，每帧[0,1]相对逆深度，数值大表示相对更近；不是米。
+帧顺序：旧→新；采集/控制10Hz，stride=5；稳定运行时取t-1.0s、t-0.5s、t三帧。
+内部保存11个采样，首帧填充历史（和训练一致）；不能把30FPS连续三帧直接输入。
+goal: [水平目标距离m, 目标相对机体航向的bearing_rad]。
+state: [机体前向vx m/s, 机体右向vy m/s, 向下vz m/s, 世界NED yaw_rad, 离地高度m]。
+角度为弧度并wrap到[-pi,pi]。图像与状态必须来自相近时刻，不能用固定零值替代缺失遥测。
+模型实际低维特征缩放由network.encode实现，使用者应传原始物理单位，不能提前重复归一化。
+
+B. RGB流输入
+  from afn_local.runtime import Pipeline
+  pipeline=Pipeline(device="cuda", policy_device="cpu")
+  pipeline.warmup()
+  result=pipeline.step(rgb,goal,state,image_timestamp_s,state_timestamp_s)
+
+rgb必须是已投影的uint8 RGB[126,224,3]；OpenCV读到BGR须转为RGB。
+Depth Anything处理与训练一致：先bicubic到294x518，再mean/std归一化；GPU FP16，CPU FP32。
+深度网络输出bilinear回126x224，再每帧min/max归一化；未使用generic pipeline默认后处理。
+时间戳同一个时钟、单位秒。代码检查图像/状态差<=100ms及相邻采样间隔50~150ms；这是诊断输入检查，不代表延迟标定已通过。
+直播调用者还须检查数据相对于当前时钟是否过期；回放程序只检查相互同步，不知道记录是否实时。
+采集30/60FPS时，在深度推理前挑选10Hz时刻的新帧，不要累积处理旧队列。断流后reset()并重新建立历史。
+
+C. 相机模式
+rectified：要求已经正确标定/投影到224x126，程序不任意缩放。
+airsim：只适用于原始256x144、HFOV110°的基准模拟器针孔图像。
+avata-preliminary：原始未裁剪/未旋转16:9图像，经现有JPG标定的resize+undistort。需显式选择并确认；视频防抖/裁剪/云台姿态未标定，不保证适用于视频链路或Virtual Flight。
+configs/camera_profile.json是原项目的初步Avata1相机配置，不要把同名相机当作已完成视频标定。
+
+D. 动作
+0 LEFT：相对当前位置→目标方向的左侧纯平移0.5m/s；前向分量为0。
+1 STRAIGHT：朝向目标平移0.5m/s。
+2 RIGHT：相对目标方向的右侧纯平移0.5m/s；前向分量为0。
+不是左/右yaw旋转，不是连续前进加侧移，也不是固定机体左右（目标bearing不为0时两者不同）。
+训练中高度目标1.5m；yaw保持开始时朝向目标的航向。
+afn_local/hardware.py（实际目录名afn_local）中的navigation_intent复现目标速度数学映射，包含world NED速度和机体水平速度。
+observation_from_ned()把同一局部NED坐标系的当前位置/目标/世界速度转换为模型goal和state。
+GPS经纬度需在外部先变换为同一局部米制坐标；不能直接当x/y米输入。

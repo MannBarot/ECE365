@@ -1,0 +1,2 @@
+Loading weights:   0%|          | 0/287 [00:00<?, ?it/s]Loading weights: 100%|██████████| 287/287 [00:00<00:00, 32322.79it/s]
+{"device": "cpu", "same_depth_model": true, "exact_array_equal": true, "max_abs_difference": 0.0, "shape": [126, 224]}

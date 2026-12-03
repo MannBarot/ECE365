@@ -1,1 +1,5 @@
 *.pt binary
+*.safetensors binary
+
+# Preserve the exact exported bytes recorded in Method A's SHA256 manifest.
+autonomy/method_a/** -text

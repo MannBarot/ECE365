@@ -1,0 +1,9 @@
+{
+  "frames": 12,
+  "device": "cpu",
+  "hardware_output": false,
+  "mean_ms": 537.5312079365054,
+  "p95_ms": 677.6156707666812,
+  "fraction_over_100ms": 1.0,
+  "note": "Offline file-to-intent only; excludes live acquisition, controller/transport delays; not a closed-loop benchmark."
+}

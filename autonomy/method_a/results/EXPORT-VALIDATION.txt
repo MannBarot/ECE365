@@ -1,0 +1,7 @@
+Export validation — 2026-12-01 America/New_York
+PASS: Five CPU unit tests: original policy weights/output parity, history stride/padding, input validation, benchmark action mapping, telemetry conversion and unimplemented hardware boundary.
+PASS: Portable depth preprocessing exactly equals the original environment method on the included RGB image using the same CPU depth model (maximum absolute difference 0).
+PASS: Offline local-model RGB -> depth -> temporal stack -> policy -> navigation-intent replay, 12 example frames. Images repeat and telemetry is synthetic; this is a software integration fixture.
+CPU replay mean processing time: 537.5 ms; p95: 677.6 ms. This does not meet 10 Hz and is not a measurement of the target laptop.
+Windows, laptop CUDA performance, live telemetry/video acquisition, controller protocol and real flight remain untested. ControllerAdapter does not send hardware signals.
+ZIP integrity, relocation and final archive digest are recorded in EXPORT-RECEIPT.json beside the ZIP after creation.
