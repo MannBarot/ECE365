@@ -1,0 +1,142 @@
+DJI Virtual Flight：电脑配置与键位记录
+记录日期：2026-12-03（America/New_York）
+项目目录：D:\Dowload\VS Code\rainforest eng
+
+一、记录范围
+
+本文件记录这台电脑上 DJI Virtual Flight 1.4.0 的键盘输入。
+电脑配置和软件版本由本机查询确认；键位由用户实际操作后确认。
+当前软件内选择的控制器：DJI FPV Remote Controller 2（双摇杆遥控器）。
+摇杆布局：美国手，Mode 2（用户确认）。
+飞行档位：N，普通档（用户确认，后续截图左下角也显示 N）。
+键盘：G14 笔记本自带键盘（用户确认）。
+“Remote Controller 2”中的 2 是产品型号；Mode 2 是另行确认的摇杆布局。
+
+二、电脑配置
+
+品牌／型号：ASUS ROG Zephyrus G14 GA401QE
+系统报告型号：ROG Zephyrus G14 GA401QE_GA401QE
+CPU：AMD Ryzen 9 5900HS with Radeon Graphics
+CPU 核心／线程：8 核 / 16 线程
+内存：40 GB（8 GB + 32 GB，3200 MT/s）
+独立显卡：NVIDIA GeForce RTX 3050 Ti Laptop GPU
+独立显存：4096 MiB（4 GiB）
+NVIDIA 驱动版本：621.47
+操作系统：Microsoft Windows 11 Home China
+系统版本：10.0.26300
+
+三、模拟器与算法环境
+
+模拟器名称：DJI Virtual Flight
+模拟器版本：1.4.0（Windows 已安装应用记录）
+启动程序：D:\Dowload\WindowsNoEditor\DFSM.exe
+实际运行程序：D:\Dowload\WindowsNoEditor\DFSM\Binaries\Win64\DFSM-Win64-Shipping.exe
+开始菜单：DJI Virtual Flight -> DJI Virtual Flight
+
+Method A 目录：autonomy\method_a
+Conda 环境：rainforest-method-a
+Python：3.12.16
+PyTorch：2.9.1+cu128（CUDA 12.8）
+
+四、已确认的键盘对应关系
+
+键位        对应的摇杆输入／模拟器操作                 确认状态
+--------------------------------------------------------------------------
+W           左侧摇杆向前／向上推                       用户确认
+S           左侧摇杆向后／向下推                       用户确认
+A           左侧摇杆向左推                             用户确认
+D           左侧摇杆向右推                             用户确认
+Delete      右侧摇杆向左推                             用户确认
+Home        右侧摇杆向前／向上推                       本轮工具测试确认
+End         右侧摇杆向后／向下推                       本轮工具测试确认
+Page Down   右侧摇杆向右推                             本轮工具测试确认
+O           暂停                                      用户确认
+R           向上调整视角                              用户确认
+F           向下调整视角                              用户确认
+7           切换控制器                                用户确认
+
+注：O 是英文字母 O，不是数字 0。
+“向上／向下推”描述摇杆在控制器上的推动方向，不直接代表无人机升降。
+
+五、各键对应的无人机操作（美国手 Mode 2，N 档）
+
+键盘到摇杆方向来自用户实测；下列机体动作按 Mode 2、N 档的轴定义解释，
+不表示本次已逐一完成机体运动测试。地面未起桨时，打杆不一定造成位移。
+W：左摇杆向前推，油门／升降轴正向，N 档对应上升。
+S：左摇杆向后推，油门／升降轴反向，N 档对应下降。
+A：左摇杆向左推，偏航轴，机头向左转。
+D：左摇杆向右推，偏航轴，机头向右转。
+
+Delete：右摇杆向左推，横滚／横移轴，N 档对应机体向左平移。
+Home：右摇杆向前推，俯仰／前后轴，N 档对应前进。
+End：右摇杆向后推，俯仰／前后轴，N 档对应后退。
+Page Down：右摇杆向右推，横滚／横移轴，N 档对应向右平移。
+Mode 2 轴定义参考：DJI FPV User Manual，Controlling the Aircraft。
+https://dl.djicdn.com/downloads/DJI_FPV/20210615/DJI_FPV_User_Manual_EN.pdf
+
+O：记录为模拟器暂停键；恢复方式、是否再次按 O 恢复，尚未确认。
+R / F：记录为视角上调／下调，不作为无人机升降或机体俯仰控制键。
+7：记录为切换控制器；切换后需重新核对当前控制器和键位对应关系。
+
+六、键位测试结果与待补充项目
+
+2026-12-03 本轮测试已补齐右摇杆四个方向的电脑键位。
+测试条件：FPV Remote Controller 2 / 美国手 Mode 2 / N 档；实体遥控器已连接；
+扫描码输入，每键按住 0.4 秒，NumLock 开启。日志共保存 10 条用户视觉观察。
+
+Home → 右摇杆向前，松开后回中：是。
+End → 右摇杆向后，松开后回中：是。
+Page Down → 右摇杆向右，松开后回中：是。
+Delete → 右摇杆向左，方向沿用此前用户确认；本轮有成功按下/释放的发送日志，
+但没有保存 Delete 的视觉观察记录，因此松开后是否回中仍未单独记录。
+
+Insert、Page Up、Up、Down、Left、Right、Numpad 8：本轮用户均记录“没有看到变化”。
+这只表示当前测试条件下未观察到响应，不等于这些键在所有模式中均没有绑定。
+独立 Home/End/Page Down/Delete 与数字小键盘键不同，自动输入应保留扩展键标志。
+
+尚待补充：
+1. Delete 和左摇杆 WASD 松开后的回中行为；回中后机体是否继续运动。
+2. 起飞、降落、恢复暂停及重置场景的键位。
+3. 切换控制器或飞行档位后，重新核对对应关系。
+
+Method A 输出 LEFT / STRAIGHT / RIGHT；训练语义为相对目标方向的左平移、
+向目标前进、右平移。当目标方向与机头方向一致时，三个方向可分别对应
+Delete / Home / Page Down。目标方位不为零时，仍需先换算到机体方向，不能
+固定套用这三个键。按键持续时间与速度的关系、图像和遥测输入也尚未标定。
+现已新增 Method A 模拟器演示脚本 tools\method_a_virtual_flight.py，采用已确认的
+Delete / Home / Page Down 映射；默认关闭输出，F9 才开启一次最多 10 秒的控制。
+当前已验证实时画面推理，尚未验证实际模型按键控制下的飞行或避障表现。
+Arduino PWM → 实体遥控器 → USB → Virtual Flight 的电信号测试结果见
+CONTROLLER_PWM_测试记录.txt，尚未确认打通。
+用户随后恢复键盘模拟输入测试；已新增独立的单键测试工具：
+  启动：项目根目录 start_virtual_flight_key_probe.cmd
+  脚本：tools\virtual_flight_key_probe.py
+  说明：tools\VirtualFlight键位测试说明.txt
+右摇杆方向已通过本轮测试和此前用户确认补齐；需要复测时可继续使用此工具。
+按 F12 / Esc 取消工具当前测试；这是测试工具的快捷键，不是新增的游戏键位结论。
+工具只发送电脑按键信号；本轮摇杆方向来自用户保存的观察，不是软件自动推断。
+键位观察结果保存在 autonomy\logs\virtual_flight_key_probe\keymap.txt。
+模型演示测试启动器：start_method_a_virtual_flight.cmd。
+使用说明：tools\MethodA_VirtualFlight测试说明.txt。
+注意：模型演示使用固定目标/状态输入和未经标定的画面裁剪，只能用于连通性测试。
+
+七、这台电脑的同机运行测试记录
+
+测试日期：2026-12-03。
+用户确认 DJI Virtual Flight 已进入可飞行的 3D 场景。
+模拟器保持运行，同时 Method A 对包内示例 RGB 图像及演示遥测执行离线推理。
+测试时电脑连接电源；算法目标频率为 10 Hz，共 600 次，约 60 秒。
+
+完整推理平均耗时：35.75 ms
+P95 推理耗时：44.45 ms
+最长推理耗时：57.40 ms
+超过 100 ms 的推理次数：0 / 600
+未赶上计划调度截止时间的次数：0 / 600
+全机显存峰值：1809 MiB / 4096 MiB（包含模拟器、算法及桌面等占用）
+全机 GPU 平均利用率：76.2%
+算法进程工作集内存峰值：约 1720 MiB
+
+结论：在本次场景和设置下，两者能够同时运行，算法满足本次 10 Hz 测试要求。
+测试未测量模拟器帧率，也未接入实时模拟器画面、遥测或自动按键控制。
+详细报告：autonomy\logs\method_a_with_dfsm_20261203\summary.json
+详细报告位于本地忽略的日志目录，不随 Git 提交上传。

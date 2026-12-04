@@ -1,0 +1,56 @@
+DJI Virtual Flight 键位测试工具
+
+2026-12-03 已确认结果（FPV Remote Controller 2 / 美国手 Mode 2 / N 档）
+Home → 右摇杆向前；End → 右摇杆向后；Page Down → 右摇杆向右。
+这三个键使用扫描码输入、按住 0.4 秒，用户均记录松开后回中。
+Delete → 右摇杆向左，沿用此前用户确认；本轮没有保存其回中观察。
+左摇杆 W/S/A/D → 前/后/左/右，沿用此前用户确认。
+完整电脑配置、机体操作解释和确认边界见项目根目录 DJI_Virtual_Flight_键位与电脑配置.txt。
+
+启动
+双击项目根目录 start_virtual_flight_key_probe.cmd。
+也可在项目根目录执行：
+conda run --no-capture-output -n rainforest-method-a python -X utf8 -B tools\virtual_flight_key_probe.py
+工具只使用 Python 标准库和 Windows SendInput，不需要安装 keyboard、pyserial 或驱动。
+
+使用
+1. 打开 DJI Virtual Flight 1.4.0，选择 FPV Remote Controller 2、美国手 Mode 2、N 档。
+   保持可以观察屏幕虚拟摇杆的画面。先观察输入，不必为了测试键位起桨。
+2. 关闭旧 tools/keyboard_control.py 等将电脑键盘转发给 Arduino 的程序。
+   本工具自身不打开串口、不写入实体遥控器，不运行模型。
+3. 点“刷新模拟器窗口”。先选 Delete，按住时间默认 0.40 秒，点击“测试选中键”。
+   工具尝试将模拟器切到前台；若 Windows 拒绝切换，请手动切过去。
+   模拟器连续获得焦点 2 秒后，发送一次按下，再自动松开。
+4. 观察虚拟摇杆是否向左。切回工具，在观察结果中选实际方向，填写是否回中，保存。
+   这是检查模拟输入是否生效的已知键对照。若 Delete 也没反应，先排查输入路径，
+   不把其他键的“没反应”直接解释为没有绑定。
+5. 依次单独测试 Page Down、Home、End、Page Up、Insert，然后是方向键。
+   这些只是候选，不预设它们一定对应右摇杆。每个键都由你观察后记录。
+6. 还可测试 Numpad 8/2/4/6 等数字小键盘键，与独立方向键区分。
+   数字小键盘行为可能受 NumLock 影响；工具记录其状态，但不自动切换 NumLock。
+7. 每次只试一个键；F12 或 Esc 取消。窗口失焦会提前释放，关闭工具也会先释放。
+   工具不自动重复或扫描所有键。Fn 是笔记本内部功能组合，不是通用 Windows
+   可注入键；这里直接注入 Fn 组合产生的 Home/End/Page Up/Page Down 等实际键。
+
+结果
+autonomy\logs\virtual_flight_key_probe\trials.jsonl：每次发送的系统结果。
+autonomy\logs\virtual_flight_key_probe\observations.jsonl：用户确认的实际观察。
+autonomy\logs\virtual_flight_key_probe\keymap.txt：可直接阅读的键位记录，UTF-8。
+所有记录包含测试键、输入方式、控制器模式、实体遥控器连接状态、UTC 时间。
+更改待测试键不会改变上一轮待记录的键；开始新测试会清空上一轮尚未保存的观察。
+这些日志默认被 Git 忽略。确认好后可再把映射整理进项目的正式键位文档或接口配置。
+
+无响应时
+- 先确认测试期间模拟器在前台、没有暂停菜单遮挡、选择的控制器模式正确。
+- 先用已经手动确认的 Delete 对照，再把输入方式从“扫描码”改为“虚拟键码”复测。
+- 如果模拟器以管理员身份运行，普通权限程序的 SendInput 可能被 Windows 拦截。
+  优先让两者都以普通权限运行，不需要更改系统安全设置。
+- 实体遥控器和键盘可能影响同一个模拟器输入通道；可分别记录连接/断开 USB 的
+  结果以比较（不要把键盘效果与 Arduino PWM 注入效果混为一谈）。
+- SendInput 返回成功仅表示 Windows 接受了事件；游戏也可能忽略合成输入。
+  仍无反应时保留“没有看到变化”的结果，不自动认定该键没有绑定。
+- 松开按键不一定立即停止模拟器中已经发生的运动。
+
+实现参考：Microsoft SendInput / KEYBDINPUT 官方文档
+https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput
+https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-keybdinput

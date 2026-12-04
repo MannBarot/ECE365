@@ -1,4 +1,34 @@
-# Method C final hardware inference interface
+# Rainforest navigation: Method A and Method C
+
+The two methods are kept separate. Method A is the frozen inference bundle in
+[`autonomy/method_a`](autonomy/method_a); the Method C interface and checkpoint
+are at the repository root, with the existing autonomy handoff under
+[`autonomy/model`](autonomy/model). Simulator and hardware adapters live outside
+the Method A bundle.
+
+## Simulator tools and handoff
+
+- [Windows / DJI Virtual Flight guide (English)](tools/README_VIRTUAL_FLIGHT_EN.txt):
+  installation, confirmed Mode 2 keyboard mapping, key probe, Method A inference
+  demo, timed takeoff and initial yaw, mission recording, and offline tests.
+- [Controller PWM test notes (English)](CONTROLLER_PWM_TEST_NOTES_EN.txt):
+  serial and USB observations, unresolved wiring/axis response, and current
+  hardware integration limits.
+- [FlightForge server Codex prompt (English)](SERVER_CODEX_FLIGHTFORGE_PROMPT_EN.txt)
+  and [Chinese version](SERVER_CODEX_FLIGHTFORGE_PROMPT.txt): a self-contained
+  deployment and evaluation task for a Linux GPU server. FlightForge is not
+  installed or integrated in this checkout; the local trial runtime was removed.
+
+The DJI tools are diagnostic prototypes. They use fixed demonstration
+goal/state values and an uncalibrated screenshot crop. Timed takeoff and yaw do
+not measure altitude or heading; checkpoint/collision/finish labels are human
+reports. They do not establish autonomous course completion or formal navigation
+performance. These scripts send Windows keyboard input only, not serial/PWM
+commands. See the English guide for exact limits and stop controls.
+
+The following sections document the separate Method C interface.
+
+## Method C final hardware inference interface
 
 This directory is the self-contained handoff for the selected Method C model.
 The checkpoint is the best validation checkpoint at **epoch 59**. The public

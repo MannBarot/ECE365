@@ -1,0 +1,135 @@
+请在这台 Linux/GPU 服务器上，把我们现有的 Method A 算法接入 FlightForge，实际运行森林环境中的闭环自主飞行测试。请执行部署、编写接口、运行并检查结果，不要只给安装建议或实现一个没有运行验证的框架。
+
+【任务背景与范围】
+项目仓库是 https://github.com/MannBarot/ECE365 。服务器也可能已有训练项目或模型导出包，先检查当前工作目录和项目说明，找到实际路径；不要覆盖现有工作。
+我们有两个方法，必须保留各自独立目录。本次必做的是我的 Method A；设计可替换的模型接口，方便后续接 Method C，不需要这次同时迁移、合并或重新训练两个方法。
+此前已经在 AirSim 中测试过。本次目标是在 FlightForge 的森林环境进行跨模拟器测试。暂不接 Arduino、遥控器或真实无人机。
+本地 Windows 的 FlightForge 组件已清理；本 prompt 是独立交接资料。不要依赖本地已删除的 probe 脚本、运行时或诊断日志。
+
+【先读取项目与模型约定】
+如果服务器是 ECE365 仓库结构，重点读取：
+- autonomy/method_a/README-START-HERE-zh.txt
+- autonomy/method_a/docs/INPUT-OUTPUT-CONTRACT-zh.txt
+- autonomy/method_a/docs/INTERFACE_CONTRACT_REFERENCE.md
+- autonomy/method_a/configs/camera_profile.json
+- autonomy/method_a/PROVENANCE.json、MANIFEST-SHA256.json、verify_bundle.py
+- autonomy/method_a/afn_local/runtime.py、camera.py、hardware.py
+- autonomy/method_a/reference/ 中的训练/基准环境源代码，尤其动作、状态、相机和终止条件。
+若是服务器原始训练项目结构，查找对应的同一导出包；不要凭文件名选择另一份权重。找不到必需权重时明确指出缺失路径，不能用随机权重或其他 checkpoint 替代。
+默认使用已导出的 weights/policy_state_dict.pt，来自 checkpoint step 4,701,019。
+该推理权重已知 SHA256：7157f516cc89146ec468a518693a3ab657bfe4547a52bc5ad96c6bd6724271ce。
+Depth Anything V2 Small 在 depth_model/，revision 为 5426e4f0f36572d16453bbda7a8389317b1bef99，优先离线加载。
+先核验 bundle，保留模型与配置哈希；结束后再次确认原始模型包未被修改。
+原包 208/300=69.3% 是用于选模型的 VAL 成绩，不是 FlightForge 测试结果，也不能当作独立 TEST 成绩。
+
+【服务器预检与环境】
+1. 检查 OS、CPU、RAM、磁盘/配额、GPU 型号/显存、NVIDIA 驱动、CUDA、Vulkan、显示/无头渲染条件以及是否有作业调度器。
+2. 如果是 Slurm 等集群，在有合适 GPU 的计算节点和授权资源分配内运行；不要在登录节点做持续渲染或推理，不占用别人的 GPU。
+3. nvidia-smi 或 CUDA 可用不代表 Vulkan 图形渲染可用。必须确认 Vulkan 设备是实际 GPU，并支持所需图形功能；不能把 llvmpipe/软件渲染或 MIG 的计算能力当成图形能力。
+4. 创建独立 Conda 环境，例如 rainforest-flightforge-method-a；如集群采用模块/venv，也建立独立环境。不要直接改现有训练环境。优先 Python 3.12，参考模型 PROVENANCE 的已验证依赖；Linux PyTorch CUDA wheel 应与服务器驱动兼容，不要照抄 Windows lock 文件。记录实际版本与任何必要差异，并运行模型自检/深度预处理一致性检查。
+5. 安装包、模型缓存和视频放在合适的项目或 scratch 目录，先估算下载、解压、环境和日志占用。不要自动修改服务器 NVIDIA 驱动、全局 CUDA、防火墙或调度配置；遇到这些权限边界时提供明确诊断及所需操作。
+6. 没有 sudo 时，优先检查已有 FlightForge、可用模块或服务器允许的容器/用户目录安装方式。Ubuntu noble 的包不能不经检查就用于不兼容的发行版。
+
+【FlightForge 版本与已知部署信息】
+官方来源：
+- https://github.com/ctu-mrs/flight_forge
+- https://github.com/ctu-mrs/mrs_uav_flightforge_simulator/tree/ros2
+- https://github.com/ctu-mrs/mrs_flight_forge_connector/tree/master/python
+- 官方 APT 源说明脚本 https://nasmrs.fel.cvut.cz:777/add_ppa_public.sh
+
+以下是 2026-12-03 的已核实基线，不代表服务器执行当天的最新版：
+- 官方 APT noble/main amd64 有 mrs-flightforge-lite=1.8.0-0noble 和 mrs-flightforge-maps-forest=1.8.0-0noble。
+- 两包下载合计约 5.06 GiB，安装约 6.2 GiB；应额外预留依赖、缓存和运行空间。
+- 官方签名密钥 URL：https://nasmrs.fel.cvut.cz:777/public.key
+  当时指纹：D6350D2D98FBCD2943EDD9391CB8178FF3AE2F14。
+- 当时入口 /usr/local/bin/mrs_flight_forge，主程序目录 /opt/flightforge，使用 Unreal Engine 5.7.4。
+- 官方 Python 客户端提交 65d6c9a7391e292ff629e56caef8692bfe5da8c2 已成功连接这个包的 API 1.8。
+  客户端为纯 Python TCP/FlatBuffers，核心依赖 numpy、flatbuffers==25.12.19；不要求先编译 C++ connector。
+  默认地址 127.0.0.1:8600；使用前实测 API major/minor，固定兼容的服务端和客户端版本并记录提交。
+- 先核实官方来源和版本；如使用新版本，记录选择理由及实际协议结果。不要未经阅读就执行 curl | bash。
+- 用最小 Lite + Forest 安装，不需要下载所有大型场景或默认安装完整 ROS。若选择 MRS 动力学，再安装该路线必需的 ROS 组件。
+- 旧公开 Windows v0.11.1 包与现在的 FlatBuffers API 1.x 客户端不能直接搭配，不走这条旧协议路线。
+
+本地已验证但不能误用为成功证据的结果：
+- Windows/WSL 中，独立 Dozen Vulkan 驱动能运行 vkcube，但 FlightForge 在 GPU 时间戳查询处崩溃。
+- 使用 -nullrhi 后 Python 能连接 API 1.8，读到 Forest、infinite_forest、PCGForest 等地图名。
+- NullRHI 没有有效图像，约 2000 FPS 只是无渲染引擎循环速度；没有在本地完成模型测试。
+- 服务器使用原生 NVIDIA Linux 图形驱动，不需要照搬 WSL 的 Dozen/Mesa 源码构建或 WSL 环境变量。
+
+【分阶段实施：每阶段必须有实际证据】
+A. 环境与真实图像
+- 以普通用户启动 FlightForge。无桌面的服务器优先验证官方支持的 -RenderOffscreen 或适合该服务器的无头图形方案；仍必须有 GPU 渲染。-nullrhi 只能诊断接口，不能用于视觉导航评估。
+- 编写只读连接检查，报告 API 版本、地图目录、当前地图和时钟。
+- 选择实际可加载的 Forest 或 infinite_forest，低画质、小分辨率起步；成功取到非空 RGB，保存 PNG，检查图像内容、尺寸、颜色通道、时间戳和随相机位置变化的画面。
+- 地图名称出现在列表里不等于加载成功；返回数组也不等于有效 RGB。必须检查黑屏、空帧、重复旧帧、HUD、相机被机体遮挡等情况。
+- 读取真实机器人位姿、仿真时间、地面高度和碰撞状态；确认 API 字段含义，速度字段如果仅由外部写入，不能当作模拟器测得的速度。
+
+B. 动力学与控制接口
+- 先明确 FlightForge 渲染/传感器端与飞行动力学的分工。官方 Gym CameraNav/LidarNav 示例直接设置位置，不能据此声称完成动力学飞行测试。
+- 优先复用项目/服务器现有且可运行的 MRS UAV 动力学与速度控制器。如果没有，可用官方 MuJoCo bridge 接可靠的四旋翼动力学与经过验证的速度、高度、航向控制器；说明所选路线。
+- 确认 renderer 的碰撞反馈与动力学状态一致。若没有完整接触动力学，碰撞即终止该 episode 并如实标注，不能继续穿模。检查运动段内碰撞，避免只测离散端点漏掉障碍物。
+- 模型输入状态来自实际动力学积分/仿真测量，不使用硬编码速度、固定目标距离或伪造高度。
+- 先不用模型，验证悬停、前进、纯左移、纯右移、偏离高度后的回正、固定航向、停车和碰撞终止。验证目标方向与机头不一致时的动作转换。
+- 控制器负责自动起飞/建立 1.5 m AGL 和初始朝向目标的航向；正式策略阶段高度目标 1.5 m，航向保持初始设定。将起飞阶段与策略评估阶段分开记录。
+- 如暂时只能实现运动学接通，只能单独命名为 kinematic smoke test，不能把它填入动力学飞行成绩。
+
+C. Method A 的输入输出必须保持原语义
+尽量直接复用 afn_local.runtime.Pipeline、AvataCamera、observation_from_ned、navigation_intent；在新适配层处理环境差异，不修改原始模型包。
+
+相机：
+- 原始针孔 RGB：256x144，HFOV 110 度。
+- 原始内参 fx=fy=89.62656489084286，cx=127.5，cy=71.5；无镜头畸变。
+- 用 configs/camera_profile.json 和 AvataCamera.from_sim 投影到 uint8 RGB[126,224,3]。
+- 也可精确设置目标内参直接渲染，但必须检验投影/像素中心约定与参考路径的一致性；不要只 resize 截图或只比较一个 FOV 数字。
+- 用 API 校验内参和相机相对机体的安装位姿，必要时做简单已知点重投影测试。俯仰、偏航和裁剪保持与训练约定一致。
+- Depth Anything 使用已有本地权重和原预处理。每帧 min/max 归一化到 [0,1] 的相对逆深度，越大越近；FlightForge 的毫米/米制深度只用于诊断或评估，不能直接代替策略的学习深度输入。
+
+时间与历史：
+- 策略采样/控制 10 Hz；11 帧历史取 [0,5,10]，对应 t-1.0、t-0.5、t。
+- 图像和状态来自同一仿真时间基准，差值 <=0.1 s；相邻策略样本间隔应满足原代码 0.05~0.15 s 检查。
+- 优先实现并验证 lockstep，按模拟时间推进；不要用 wall-clock sleep 冒充确定性的模拟采样。
+- 用真实相机时间戳，不要用当前主机时间替换旧帧时间戳。对卡帧、时钟回退和缺失遥测采取明确的停止/重置处理。
+- 每个 episode 重置历史。启动重复首帧按原实现处理；正式策略前可用真实新帧建立历史，记录 warmup。
+- 模拟时间正确不等于实时运行：另报实际墙钟耗时、推理/取图/控制延迟、实时倍率 RTF。
+
+低维输入：
+- goal = [当前水平目标距离 m, 相对机体航向的目标 bearing rad]。
+- state = [机体前向 vx, 机体右向 vy, 向下 vz, 世界 NED yaw, AGL 高度]。
+- 角度使用弧度并 wrap 到 [-pi,pi]；不要在网络外重复归一化。
+- FlightForge ground frame 为右手坐标，x 前、y 左、z 上。建立明确的局部 NED 变换并测试；在约定 x 轴对齐的映射中位置/世界速度可用 [x,-y,-z]、yaw 取反，但须核实原点、姿态、相机和地面高度的实际定义。
+- 有地形时 AGL 由当前地表高度计算，不能把 world z 直接当离地高度。排除机器人自身对地面查询的干扰。
+
+输出动作：
+- 0 LEFT：相对“当前位置指向目标”的方向，纯左侧平移 0.5 m/s。
+- 1 STRAIGHT：朝目标方向平移 0.5 m/s。
+- 2 RIGHT：相对目标方向，纯右侧平移 0.5 m/s。
+- 左右不是 yaw 转向，也不是持续前进叠加横移。目标 bearing 非零时，不等于固定机体左右。
+- 复用 navigation_intent 的速度、高度、固定航向目标；达到目标后的停车、失联/过期命令处理由适配层实现。
+- Method A 的 probabilities 是动作概率，不是碰撞风险。若以后接 Method C，其 risks/all_high 必须单独保留语义。
+
+D. 实际模型闭环与初步评估
+- 先做模型本地自检和单帧/短序列推理，再做一个短距离、稀疏森林 episode，确认动作真正驱动动力学、轨迹有变化、高度闭环有效。
+- 随后做小规模固定测试集，默认先 9 个 episode（稀疏/中等/较密各 3 个可复现条件），每次最长 120 s 模拟时间，目标距离优先 15~20 m；根据地图可行性选择并在测试前保存起终点和配置，不在观察结果后挑选成功场景。
+- 如果场景生成不支持随机 seed，明确记录限制；保存可重复的场景配置、地图、起终点与物体布局，不编造“固定 seed”。
+- 测试开始前检查起点、目标及初始相机位置不在障碍物内部；测试用稀疏森林与墙/死路情形分开标注。模型不保证能解决不可通行的目标。
+- 在同样的初始条件、动力学、相机和终止规则下运行一个简单“始终朝目标直行”的基线，作为初步对照；资源不足时先完成少量成对 episode，报告实际数量。
+- 不重训、不为通过某个场景临时换目标/视角或追加使用真值障碍信息的避障器。若需要额外保护/恢复策略，单独配置、统计并与原策略结果分开。
+- 预先明确成功规则：例如在未发生碰撞的前提下水平距离 <=0.5 m 且满足声明的高度容差；到达、碰撞、超时、模型/通信故障分别计数。碰撞不能因随后重置或到达目标而抹掉。
+- 模型一直前进撞墙是有效失败结果，不要通过删除失败 episode 或只展示成功视频掩盖。
+- 成功完成本次集成不要求算法所有 episode 都成功；要求闭环可运行、数据可信、结果如实。
+
+【代码与交付物】
+保持原两个方法目录独立。可以新增 tools/flightforge/ 或同等清晰目录，至少交付：
+1. 环境/依赖与版本锁定记录、可复制的安装说明；若是集群，包含可运行的作业脚本。
+2. 模拟器启动/停止脚本，适配服务器 GPU/无头方式，日志分目录，避免遗留占用 GPU 的进程。
+3. API/相机/状态 smoke test、坐标与动作转换检查、Method A 适配器、动力学控制适配器。
+4. 一个明确的命令运行单 episode；一个配置驱动命令运行小规模评估。支持 seed/场景配置、起终点、超时、设备、日志目录和 dry-run。
+5. 每个 episode 的配置、模型/代码/场景版本及哈希、逐帧动作和概率、真实观测时间戳、目标/状态、执行速度/高度/航向目标、轨迹、碰撞和终止原因。
+6. RGB/策略视角视频或可核查的抽样图像，至少覆盖起飞、避障、到达或失败。检查视频时间轴与仿真时间一致，不用播放速度伪装实时性能。
+7. 简洁汇总：成功率、碰撞率、超时/故障数、目标进展、路径长度、耗时、AGL 偏差、推理 p50/p95、取图/控制耗时、显存和 RTF；分清仿真 FPS、控制频率和推理吞吐。
+8. 最终说明实际完成了什么、用哪些命令验证、未完成项和明确阻塞原因。给出产物路径，不能仅说“应该可运行”。
+
+【执行方式】
+先审阅服务器项目规则和已有实现，再按依赖顺序推进。可逆的目录内修改、独立环境安装和已分配资源内的测试可直接开展；需要管理员权限、其他账号或超出资源配额时，完成不受阻的工作并说明具体缺失条件。
+避免重复造已有接口，不要修改用户未授权的其他项目。无需在本次任务中提交 PR、push、联系维护者或部署到真实无人机。
+如果某阶段失败，保留日志并针对真实错误修复；无法修复时区分“渲染/环境失败”“接口失败”“控制器失败”“策略失败”，不要将前几类误报为算法避障性能。

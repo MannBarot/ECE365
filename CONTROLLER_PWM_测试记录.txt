@@ -1,0 +1,83 @@
+DJI 实体遥控器 PWM 注入与 Virtual Flight 测试记录
+日期：2026-12-03（America/New_York）
+
+结论
+仓库已有通过 Arduino 替代摇杆 PWM 信号的原型，可用于搭建以下链路：
+电脑程序 → COM5 / Arduino → 分压后的 PWM → 遥控器主板 → USB → Virtual Flight。
+本次确认了串口命令响应和 DJI USB 设备识别，但尚未证明 PWM 注入能稳定改变
+遥控器上报的摇杆值，也尚未证明模型能够经此链路控制模拟器。
+
+当前环境与用户确认
+- ASUS ROG Zephyrus G14 GA401QE，DJI Virtual Flight Windows 1.4.0。
+- DJI FPV Remote Controller 2，美国手 Mode 2，N 普通档。
+- 用户确认已按仓库接好 D4–D7、1kΩ/2kΩ 分压、共地，并断开原摇杆信号线。
+- 用户确认真实无人机断电，仅测试模拟器。
+- 用户提供的模拟器截图：右下角手柄图标有绿色勾，左下角显示 N；
+  画面提示“内八或外八打杆起桨”，此提示本身不证明电信号注入成功。
+- 用户提出：设备搬运可能造成部分接线松脱。此原因待现场检查确认。
+
+本机检测
+- COM5：USB 串行设备，VID_2341 PID_0043，Arduino Uno 对应标识。
+- DJI USB：VID_2CA3 PID_1020，HID-compliant game controller，Windows 状态 OK。
+- COM6 / COM7 分别是 DJI Debug / Protocol 端口，不是 Arduino 控制端口。
+- Windows WinMM 只读查询成功，游戏控制器 ID 0，厂商及产品标识匹配 DJI。
+
+固件与接线定义（来源：仓库源码及 CONTEXT.md，不是本次示波器实测）
+- firmware/stick_pwm_test/stick_pwm_test.ino：Uno R3、Timer1、2941 μs 周期，
+  约 340 Hz；串口 115200；单字符增量命令，当前步长 50 μs。
+- A / D4：左摇杆纵轴，Mode 2 油门／升降。
+- B / D5：左摇杆横轴，Mode 2 偏航。
+- C / D6：右摇杆纵轴，Mode 2 俯仰／前后。
+- D / D7：右摇杆横轴，Mode 2 横滚／左右平移。
+- i/k 增加/减少 C 的高电平宽度；l/j 增加/减少 D 的高电平宽度。
+  脉宽增加在实际遥控器中对应哪个方向，仍需测量，不能只按命令名字认定。
+- 每路 Uno 引脚 → 1kΩ → 信号节点 → 2kΩ → GND；信号节点接遥控器主板侧。
+  Uno 与遥控器共地，原摇杆信号源断开，遥控器 5 V 电源轨不接 Uno。
+- 这是约 340 Hz 的摇杆 PWM 注入，不是普通 50 Hz 舵机控制。
+- firmware/stick_dac_test 为早期 DAC 方案；CONTEXT.md 已将其标记为过时。
+
+本次实际测试
+1. COM5 仅发送 ? 查询，返回 step=50us，A/B/C/D 都为 1435 μs。
+   响应格式匹配仓库旧版 stick_pwm_test 协议；未读取或验证板上完整固件镜像。
+2. 分别对 C、D 做 +50 / -50 μs 测试，每次反向命令恢复原值。
+3. 为排除小输入死区，再分别做 +150 / -150 μs 测试，每次恢复原值。
+   最大测试脉宽 1585 μs，最小 1285 μs；未测试四轴同时扫描。
+4. 测试期间没有发送电脑键盘事件，没有有意改变 A/B 油门与偏航通道。
+5. Arduino 状态回报与命令一致；这是软件状态回报，不等同于示波器测得输出。
+6. Windows 读取的 x/y/z/u 基本维持 32767；r 偶见小幅变化，未呈现随正负
+   脉宽偏移稳定变化的证据。因此不能报告硬件控制链路已经打通。
+7. 测试结束后查询确认 A/B/C/D 均恢复 1435 μs，串口已关闭，未刷写固件。
+   1435 μs 是本次开始时的值，不是经过标定的正确中位；Arduino 仍可能持续
+   输出固件设定的 PWM，关闭电脑测试脚本不等于将电路断电。
+
+详细日志（本地忽略目录，不随 Git 提交）
+- autonomy/logs/controller_pwm_20261203/probe_20261203_175845.json：±50 μs。
+- autonomy/logs/controller_pwm_20261203/probe_20261203_175941.json：中止的诊断轮次。
+  当时解析器误取多条回报中的第一条；已恢复原值、修正解析器并重新测试。
+- autonomy/logs/controller_pwm_20261203/probe_20261203_180020.json：完成的 ±150 μs。
+- autonomy/logs/controller_pwm_20261203/probe.ps1：本次有限幅度诊断脚本。
+
+下一步现场核对
+先关闭遥控器、断开 Arduino 和遥控器的 USB/外部电源，再检查或重新插接。
+优先检查共地、D6/D7 到分压节点及遥控器主板侧信号端的通路，确认没有
+接到已经断开的摇杆传感器侧、没有短路，原传感器和 Uno 没有同时驱动同一信号。
+若接线无误，用示波器分别测 Arduino 输出端与分压后主板端，核对频率、
+高电平幅度和实际高电平宽度是否随单轴命令改变。电脑日志不能替代此测量。
+不在链路未确认时继续扩大脉宽范围，也不以校准菜单掩盖断线或波形错误。
+
+接入模型前尚需处理
+- 每轴实际中位、最小/最大值和正反方向；仓库值仍含占位参数。
+- CONTEXT.md 记录 1435 μs 曾显示为左摇杆顶端，此问题尚未确认解决。
+- 旧测试固件按键是增量命令，不适合直接每帧重复发送模型 LEFT/RIGHT。
+- autonomy/firmware/stick_pwm_autonomy 支持绝对偏移 S dA dB dC dD，
+  300 ms 无有效心跳回中，C/D 限幅 ±300 μs，A/B 锁在配置中位；
+  中位若配置错误，所谓“回中”也不等于正确摇杆中位。当前未刷写这个固件。
+- 旧版 z 扫描会改变全部四轴；c 只调用 centerAll，并不关闭 sweeping。
+  本次未启用扫描。
+- 现有 autonomy/tools/autonomy_bridge.py 加载 Method C，不能当作 Method A
+  已接通的接口。Method A 摄像头、遥测、目标坐标与控制幅度仍需后续适配。
+
+官方兼容性依据
+DJI 官方说明：Windows Virtual Flight 支持 FPV Remote Controller 2 通过
+Type-C 连接电脑。官方兼容性不等同于认可或验证本项目的内部 PWM 改装。
+https://repair.dji.com/help/content?customId=01700008917&lang=en&paperDocType=ARTICLE&re=US&spaceId=17

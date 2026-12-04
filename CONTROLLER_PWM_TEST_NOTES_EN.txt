@@ -1,0 +1,106 @@
+DJI CONTROLLER PWM INJECTION: BENCH TEST STATUS
+Recorded: 2026-12-03 (America/New_York)
+
+Result
+------
+The prototype path is PC -> Arduino -> divided PWM -> controller stick-signal
+inputs -> controller USB -> DJI Virtual Flight. Serial commands responded and
+Windows recognized the DJI USB game controller. A repeatable change in reported
+stick axes from PWM injection was NOT demonstrated. The model has not controlled
+the simulator through this hardware path. Wiring repair/inspection is pending.
+
+Setup and user confirmations
+----------------------------
+ASUS G14 GA401QE; Windows DJI Virtual Flight 1.4.0; FPV Remote Controller 2;
+Mode 2 / American sticks; N / Normal mode.
+The user confirmed D4-D7 wiring through 1 kohm / 2 kohm dividers, common ground,
+and disconnection of the original stick signal wires. The real aircraft was
+powered off throughout; only the simulator was being tested. The user suggested
+some connections may have loosened during transport; that remains unconfirmed.
+
+The simulator screenshot showed N mode, a green check on the controller icon,
+and a stick-combination arming prompt. Those UI observations do not establish
+that PWM injection works.
+
+Devices observed on this computer (port assignments are not portable)
+-------------------------------------------------------------------
+COM5: Arduino/USB serial, VID_2341 PID_0043 (Uno identifier).
+DJI USB: VID_2CA3 PID_1020, HID-compliant game controller, Windows status OK.
+COM6 / COM7: DJI Debug / Protocol ports, not the Arduino command port.
+Read-only WinMM game-controller query succeeded for device ID 0, matching DJI.
+
+Repository definitions, not oscilloscope measurements
+-----------------------------------------------------
+firmware/stick_pwm_test/stick_pwm_test.ino targets Uno R3 / Timer1, a 2941 us
+period (~340 Hz), 115200 baud, and incremental single-character commands.
+The queried board reported a 50 us step and the old test-protocol format; the
+complete firmware image on the board was not read back or verified.
+
+  Channel / pin    Axis                          Mode 2 meaning
+  A / D4           Left-stick vertical           Throttle / ascend-descend
+  B / D5           Left-stick horizontal         Yaw
+  C / D6           Right-stick vertical          Pitch / forward-backward
+  D / D7           Right-stick horizontal        Roll / lateral translation
+
+i/k increase/decrease C high time; l/j increase/decrease D high time. Actual
+positive/negative stick direction must be measured, not inferred from letters.
+Each Uno pin goes through 1 kohm to the signal node, then 2 kohm to ground.
+The signal node connects to the controller MAINBOARD side, with common ground
+and the original signal source disconnected. Do not connect the controller's
+5 V rail to the Uno. This is ~340 Hz stick PWM, not ordinary 50 Hz servo control.
+The older firmware/stick_dac_test approach is marked obsolete in CONTEXT.md.
+
+What the bench session actually established
+-------------------------------------------
+1. Query '?' returned step=50us and A/B/C/D=1435 us.
+2. C and D were tested independently at +/-50 us, then +/-150 us to check for
+   a small dead zone; each command was reversed to restore the starting value.
+   Range tested: 1285-1585 us. No four-axis sweep was requested.
+3. No computer keyboard events were injected during these electrical tests;
+   A/B throttle/yaw channels were not intentionally changed.
+4. Arduino status reports followed commands. Software status is not a measured
+   electrical waveform at either the Uno pin or the controller mainboard.
+5. Windows x/y/z/u stayed near 32767; occasional small r changes did not show
+   a consistent signed response to PWM offsets. The link is not validated.
+6. Final query showed all channels restored to 1435 us; the serial port was
+   closed and no firmware was flashed. 1435 us was the initial value, not a
+   calibrated neutral. Firmware may continue emitting PWM after serial closes.
+
+Local-only evidence (ignored by Git)
+------------------------------------
+autonomy/logs/controller_pwm_20261203/
+  probe_20261203_175845.json: +/-50 us test
+  probe_20261203_175941.json: interrupted diagnostic; parser selected the first
+    of several replies. Values were restored and the parser corrected.
+  probe_20261203_180020.json: completed +/-150 us test
+  probe.ps1: bounded diagnostic script
+
+Remaining work before model/hardware integration
+------------------------------------------------
+With the controller off and Arduino/controller USB/external power disconnected,
+inspect common ground, D6/D7, divider nodes and mainboard-side continuity; check
+for shorts, disconnected sensor-side wiring, or two signal sources driving one
+node. If wiring is correct, measure period, high voltage and high time at the
+Uno output and divided mainboard input using an oscilloscope. Computer logs
+cannot replace this check. Do not expand the pulse range to compensate for an
+unverified connection or use calibration menus to hide a waveform problem.
+
+Each axis still needs measured neutral, endpoints and direction. CONTEXT.md
+records that 1435 us once appeared at the top of the left-stick range; resolution
+has not been verified. The old incremental protocol would accumulate deflection
+if repeated for every 10 Hz LEFT/RIGHT decision.
+
+autonomy/firmware/stick_pwm_autonomy has absolute-offset commands S dA dB dC dD,
+a 300 ms heartbeat timeout, C/D limits of +/-300 us, and A/B held at configured
+neutral. This firmware was not flashed in the session. A wrong configured neutral
+remains wrong after its watchdog centers the channels. The old test firmware's
+z sweep changes all four axes; c calls centerAll but does not disable sweeping.
+No sweep was enabled in this session.
+
+autonomy/tools/autonomy_bridge.py loads Method C, not Method A. Method A still
+needs actual camera/telemetry/goal inputs and calibrated actuation for a hardware
+adapter. The newer tools/*virtual_flight*.py use Windows keyboard injection and
+must not be confused with successful electrical control of the controller.
+
+This is the English companion to CONTROLLER_PWM_测试记录.txt. It records the
+existing bench session; committing these notes does not perform a new hardware test.

@@ -1,0 +1,290 @@
+TASK FOR CODEX ON THE LINUX GPU SERVER
+
+Integrate our existing Method A algorithm with FlightForge and actually run
+closed-loop autonomous flight trials in a forest environment. Deploy the
+environment, implement the adapters, run the system, and inspect the results.
+Do not stop at installation advice or an unexecuted integration scaffold.
+
+SCOPE AND PROJECT DISCOVERY
+
+Repository: https://github.com/MannBarot/ECE365
+The server may already contain the training project or an exported model bundle.
+Inspect the working directory and project instructions, find the actual paths,
+and preserve existing work. Keep the two methods in separate directories.
+Method A is required for this task. Design a replaceable model interface for
+future Method C integration; do not merge, retrain, or migrate both methods now.
+
+The algorithm has already been tested in AirSim. This task is a cross-simulator
+test in FlightForge forests. Do not connect Arduino, a remote controller, or a
+real aircraft. Local Windows FlightForge components have been removed. This
+prompt is self-contained; do not depend on deleted local probes, runtimes or logs.
+
+READ THE MODEL CONTRACT FIRST
+
+For the ECE365 layout, read:
+- autonomy/method_a/README-START-HERE-zh.txt
+- autonomy/method_a/docs/INPUT-OUTPUT-CONTRACT-zh.txt
+- autonomy/method_a/docs/INTERFACE_CONTRACT_REFERENCE.md
+- autonomy/method_a/configs/camera_profile.json
+- autonomy/method_a/PROVENANCE.json, MANIFEST-SHA256.json, verify_bundle.py
+- autonomy/method_a/afn_local/runtime.py, camera.py, hardware.py
+- Training/benchmark snapshots under autonomy/method_a/reference/, especially
+  actions, state, camera geometry and termination conditions.
+
+If using the original server training layout, locate the equivalent export.
+Do not choose a different checkpoint by filename alone. Report missing required
+weights explicitly; never substitute random weights or another checkpoint.
+
+Use weights/policy_state_dict.pt, exported from checkpoint step 4,701,019.
+Known inference-weight SHA256:
+7157f516cc89146ec468a518693a3ab657bfe4547a52bc5ad96c6bd6724271ce
+Depth Anything V2 Small is bundled in depth_model/, revision:
+5426e4f0f36572d16453bbda7a8389317b1bef99
+Prefer offline loading. Verify the bundle and record model/configuration hashes
+before work; verify again at the end that the original bundle is unchanged.
+The exported 208/300=69.3% score is model-selection VAL, not an independent TEST
+score and not a FlightForge result.
+
+SERVER PREFLIGHT AND ISOLATED ENVIRONMENT
+
+1. Inspect OS, CPU, RAM, disk/quota, GPU/VRAM, NVIDIA driver, CUDA, Vulkan,
+   display/headless rendering support and job-scheduler availability.
+2. On Slurm or similar clusters, use a suitable GPU compute node within an
+   authorized allocation. Do not render/infer continuously on a login node or
+   occupy another user's GPU.
+3. CUDA/nvidia-smi success does not prove Vulkan graphics support. Verify that
+   Vulkan uses a real GPU with the required graphics features. Do not count
+   llvmpipe/software rendering or MIG compute capability as graphics support.
+4. Create an isolated Conda environment, e.g. rainforest-flightforge-method-a,
+   or a separate module/venv environment under the cluster's conventions. Do
+   not modify the training environment. Prefer Python 3.12 and the versions in
+   PROVENANCE; choose Linux CUDA wheels compatible with the server driver,
+   rather than copying a Windows lock file. Record versions and necessary
+   differences; run model and depth-preprocessing consistency checks.
+5. Use appropriate project/scratch storage. Estimate download, extraction,
+   dependencies, caches and recording space first. Do not automatically change
+   system NVIDIA drivers, global CUDA, firewall or scheduler settings. Diagnose
+   such permission boundaries and state the concrete required operation.
+6. Without sudo, check existing installations, modules, approved containers or
+   user-directory installation. Do not blindly apply Ubuntu noble packages to
+   an incompatible Linux distribution.
+
+OFFICIAL SOURCES AND RECORDED DEPLOYMENT BASELINE
+
+https://github.com/ctu-mrs/flight_forge
+https://github.com/ctu-mrs/mrs_uav_flightforge_simulator/tree/ros2
+https://github.com/ctu-mrs/mrs_flight_forge_connector/tree/master/python
+https://nasmrs.fel.cvut.cz:777/add_ppa_public.sh
+
+The following was recorded during the 2026-12-03 local deployment investigation;
+it is a reproducibility baseline, not a claim about the latest server-day release:
+- Official APT noble/main amd64 packages mrs-flightforge-lite=1.8.0-0noble and
+  mrs-flightforge-maps-forest=1.8.0-0noble were available.
+- Combined download approximately 5.06 GiB; installed approximately 6.2 GiB.
+  Reserve additional space for dependencies, caches and recordings.
+- Signing key: https://nasmrs.fel.cvut.cz:777/public.key
+  Recorded fingerprint: D6350D2D98FBCD2943EDD9391CB8178FF3AE2F14
+- Entry point /usr/local/bin/mrs_flight_forge; program directory /opt/flightforge;
+  Unreal Engine 5.7.4 in that package.
+- Official Python client commit 65d6c9a7391e292ff629e56caef8692bfe5da8c2
+  connected to that package's API 1.8. It uses Python TCP/FlatBuffers with numpy
+  and flatbuffers==25.12.19; a C++ connector build is not a prerequisite.
+  Default endpoint 127.0.0.1:8600. Measure API major/minor on connection and pin
+  compatible client/server versions, recording the actual commits/packages.
+- Verify official sources and versions. If selecting a newer release, record
+  why and the observed protocol compatibility. Read scripts before executing;
+  do not blindly run curl | bash.
+- Start with Lite + Forest. Do not download every large map or install full ROS
+  by default. Install required ROS components if choosing the MRS dynamics route.
+- Do not pair the old public Windows v0.11.1 package with current FlatBuffers
+  API 1.x clients; that is an incompatible older protocol route.
+
+Prior local observations that must not be misreported as model success:
+- Under Windows/WSL, a separately built Dozen Vulkan driver ran vkcube, but
+  FlightForge crashed in GPU timestamp-query handling.
+- With -nullrhi, Python connected to API 1.8 and listed Forest, infinite_forest
+  and PCGForest. NullRHI provided no usable rendered images.
+- Approximately 2000 FPS under NullRHI was an engine loop without rendering,
+  not usable visual navigation throughput. No local FlightForge model trial
+  was completed.
+- Use native NVIDIA Linux graphics on the server; do not copy WSL Dozen/Mesa
+  source builds or WSL environment variables into this setup.
+
+PHASE A: RENDERED IMAGES AND OBSERVABLE STATE
+
+Run FlightForge as an ordinary user. On a headless server, verify supported
+-RenderOffscreen behavior or a suitable headless graphics setup with real GPU
+rendering. -nullrhi is for API diagnosis only, not visual navigation evaluation.
+
+Implement a read-only connectivity check reporting API version, map catalog,
+current map and clock. Load an actually available Forest or infinite_forest
+scene, initially at low quality/resolution. Capture nonempty RGB, save PNGs,
+and inspect image content, dimensions, channel ordering, timestamps and changes
+when moving the camera. A listed map is not proof it loaded. A returned array
+is not proof of valid RGB: check black/empty/stale frames, HUD, and airframe
+occlusion of the camera.
+
+Read actual robot pose, simulation time, ground height and collision state.
+Check field semantics. A velocity field populated only by an external command
+must not be described as simulator-measured velocity.
+
+PHASE B: DYNAMICS AND CONTROL
+
+Establish the division between FlightForge rendering/sensors and flight dynamics.
+The official Gym CameraNav/LidarNav examples directly set position; running
+those alone is not a dynamics-based flight test.
+
+Prefer an existing working MRS UAV dynamics/velocity-controller setup on the
+server/project. Otherwise consider the official MuJoCo bridge with reliable
+quadrotor dynamics and verified velocity, height and yaw controllers. Explain
+the selected route and validate it before attaching the policy.
+
+Keep renderer collision checks consistent with the dynamics state. If complete
+contact dynamics are unavailable, terminate an episode on collision and state
+that limitation. Do not continue through geometry. Check the movement segment,
+not only isolated endpoints, to avoid missing thin obstacles.
+
+Use state from actual dynamics integration/simulation measurements, not fixed
+velocities, goal distances or heights. Before running the model, verify hover,
+forward motion, pure left/right translation, height recovery after displacement,
+fixed heading, stop and collision termination. Test the action transformation
+when the goal bearing differs from the aircraft heading.
+
+The controller should take off/establish 1.5 m AGL and initially face the goal.
+During policy evaluation, hold a 1.5 m height target and that initial heading.
+Record takeoff separately from the policy phase. If only a kinematic connection
+can be achieved initially, label it kinematic smoke test and keep it out of the
+dynamics flight results.
+
+PHASE C: PRESERVE METHOD A INPUT/OUTPUT SEMANTICS
+
+Reuse afn_local.runtime.Pipeline, AvataCamera, observation_from_ned and
+navigation_intent where possible. Put simulator differences in a new adapter;
+do not edit the original bundle.
+
+Camera:
+- Source pinhole RGB: 256x144, horizontal FOV 110 degrees, no lens distortion.
+- Source intrinsics: fx=fy=89.62656489084286, cx=127.5, cy=71.5.
+- Use configs/camera_profile.json and AvataCamera.from_sim to project into
+  uint8 RGB of shape [126,224,3].
+- Direct rendering at the target intrinsics is acceptable only after verifying
+  equivalent projection and pixel-center conventions. Do not merely resize a
+  screenshot or compare one FOV value.
+- Verify camera intrinsics and body-relative mounting pose through the API;
+  use known-point reprojection checks if needed. Match training pitch, yaw and
+  crop conventions.
+- Preserve bundled Depth Anything weights and preprocessing. Policy depth is
+  per-frame min/max-normalized relative inverse depth in [0,1], larger=nearer.
+  FlightForge metric depth may support diagnostics/evaluation but cannot replace
+  the learned-depth input fed to this policy.
+
+Timing and history:
+- Policy sampling/control is 10 Hz. An 11-frame history provides indices [0,5,10],
+  corresponding to t-1.0, t-0.5 and t.
+- Image and state use the same simulation timebase, with difference <=0.1 s.
+  Consecutive policy samples must satisfy the original 0.05-0.15 s check.
+- Prefer and verify lockstep simulation. Wall-clock sleeps alone are not
+  deterministic simulation sampling.
+- Preserve actual camera timestamps; never replace an old frame's timestamp
+  with current host time. Define stop/reset handling for frozen frames, clock
+  rollback and missing telemetry.
+- Reset history each episode. Preserve the original startup first-frame repeat
+  behavior; if collecting real fresh frames before policy control, record warmup.
+- Correct simulation time does not imply real-time execution. Also report wall
+  time, capture/inference/control latency and real-time factor (RTF).
+
+Low-dimensional inputs:
+- goal = [current planar goal distance in metres, body-relative goal bearing
+  in radians].
+- state = [body-forward vx, body-right vy, downward vz, world NED yaw, AGL height].
+- Use radians, wrap angles to [-pi,pi], and do not normalize twice outside the
+  network.
+- The recorded FlightForge ground-frame convention is right-handed, x forward,
+  y left, z up. Verify the actual version and implement/test a local NED mapping.
+  With aligned x axes, position/world velocity map as [x,-y,-z] and yaw changes
+  sign; verify origins, full attitudes, camera extrinsics and height definitions.
+- For terrain, compute AGL from the surface below the current position; world z
+  is not automatically AGL. Exclude the robot itself from ground queries.
+
+Actions:
+- 0 LEFT: pure lateral left at 0.5 m/s relative to the direction from current
+  position toward the goal.
+- 1 STRAIGHT: translate toward the goal at 0.5 m/s.
+- 2 RIGHT: pure lateral right at 0.5 m/s relative to that goal direction.
+- Left/right are not yaw turns or forward motion plus a lateral component.
+  With nonzero goal bearing they are not fixed body-left/body-right commands.
+- Reuse navigation_intent velocity, altitude and fixed-heading targets. The
+  adapter owns goal-arrival stop and expired/lost-command handling.
+- Method A probabilities are action probabilities, not collision risks.
+  Future Method C risks/all_high must keep their separate meaning.
+
+PHASE D: ACTUAL CLOSED LOOP AND INITIAL EVALUATION
+
+Run local model checks and single-frame/short-sequence inference first. Then
+run one short sparse-forest episode. Confirm actions change the dynamics-driven
+trajectory and the altitude controller works.
+
+Next, use a small predefined evaluation set: initially 9 episodes, 3 reproducible
+conditions each for sparse, medium and denser forests, up to 120 simulation
+seconds per episode, preferably goals 15-20 m away. Select feasible start/goal
+pairs and save configuration BEFORE observing outcomes; do not select only
+successful scenes afterwards. If procedural generation lacks seed support, say
+so and preserve map/layout/start/goal configuration rather than inventing a seed.
+
+Check that starts, goals and initial cameras are outside obstacles. Label
+traversable sparse-forest tests separately from walls/dead ends; the model is
+not guaranteed to solve blocked goals. Run an always-move-toward-goal baseline
+under matched initial conditions, dynamics, camera and termination rules. If
+resources are limited, run fewer paired episodes and report the actual count.
+
+Do not retrain or change the goal/view per scene to obtain a pass. Do not hide
+an added ground-truth obstacle-avoidance controller inside the policy result.
+If adding a recovery/protection strategy, configure and report it separately.
+
+Declare success in advance, e.g. planar goal distance <=0.5 m with a stated
+height tolerance and no collision. Count arrival, collision, timeout and
+model/communication faults separately. Later reset/arrival cannot erase a
+collision. Repeated forward motion into a wall is a valid failure; retain failed
+episodes and do not show only successful videos.
+
+Integration success does not require every episode to succeed. It requires a
+working closed loop, trustworthy data and accurately reported outcomes.
+
+CODE AND DELIVERABLES
+
+Keep the two methods separate. A new tools/flightforge/ directory or equally
+clear adapter directory is suitable. Deliver at least:
+1. Environment/dependency/version records and reproducible installation steps;
+   an executable scheduler job script when running on a cluster.
+2. Simulator start/stop scripts for the server GPU/headless setup, separate log
+   directories, and cleanup that leaves no abandoned GPU-consuming processes.
+3. API/camera/state smoke checks, coordinate/action conversion checks, a Method A
+   model adapter and a dynamics/control adapter.
+4. One command for a single episode and a configuration-driven batch evaluation
+   command. Support seed/layout, start/goal, timeout, device, output and dry-run.
+5. Per-episode config; model/code/scene versions and hashes; actions/probabilities;
+   actual observation timestamps, goal/state, executed velocity/height/heading
+   targets, trajectory, collision evidence and termination reason.
+6. RGB/policy-view video or inspectable sampled images covering takeoff, avoidance,
+   arrival or failure. Align video with simulation time; do not use playback
+   speed to imply real-time performance.
+7. A compact result summary: success/collision rates, timeouts/faults, goal
+   progress, path length, elapsed time, AGL error, inference p50/p95, capture/
+   control timing, VRAM and RTF. Distinguish rendering FPS, control frequency
+   and inference throughput.
+8. A final account of what actually ran, exact validation commands, artifact
+   paths, incomplete work and concrete blockers. Do not just say it should work.
+
+EXECUTION EXPECTATIONS
+
+Read server project rules and existing code first, then proceed in dependency
+order. Reversible project-local changes, isolated environment installation and
+tests within allocated resources can proceed. If administrator privileges,
+another account or excess quota are required, finish unaffected work and report
+the specific missing conditions. Reuse existing adapters where applicable.
+
+Do not change unrelated projects. This server task does not require a PR, push,
+contacting maintainers, or deployment to a real aircraft. Preserve failure logs
+and fix observed errors. If blocked, distinguish rendering/environment failure,
+interface failure, controller failure and policy failure; do not report the
+first three as obstacle-avoidance performance of the algorithm.
