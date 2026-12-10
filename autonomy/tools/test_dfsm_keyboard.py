@@ -88,6 +88,19 @@ class DFSMKeyboardTests(unittest.TestCase):
         finally:
             sender.close()
 
+    def test_repeated_straight_decisions_return_to_center(self):
+        keys = FakeKeyboard()
+        sender = DFSMKeyboardSender(keyboard_api=keys, foreground=lambda: True)
+        try:
+            sender.pulse("STRAIGHT", 0.05, 0.02)
+            sender.pulse("STRAIGHT", 0.05, 0.02)
+            self.assertEqual(keys.snapshot(), [
+                ("down", "home"), ("up", "home"),
+                ("down", "home"), ("up", "home"),
+            ])
+        finally:
+            sender.close()
+
 
 if __name__ == "__main__":
     unittest.main()

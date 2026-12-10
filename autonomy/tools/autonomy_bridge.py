@@ -16,8 +16,9 @@ Keys (global, work while the sim window has focus):
     F12    quit (release output first)
 
 Safety layers:
-  * Disengaged/expired/all_high -> centered sticks for serial, released motion
-    keys for DFSM, so the simulator hovers in place.
+  * Disengaged/expired -> centered sticks for serial, released motion keys for
+    DFSM. Every DFSM decision is a short press followed by a centered gap.
+    all_high also hovers unless --allow-all-high is used with DFSM.
   * Serial output sends centered heartbeats; its firmware centers all sticks if
     no heartbeat arrives for 300 ms, clamps offsets, and locks throttle/yaw.
 
@@ -35,6 +36,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import math
 import sys
 import threading
 import time
@@ -59,14 +61,43 @@ class ScreenSource:
     def __init__(self, region: str | None, monitor: int):
         import mss
         self.sct = mss.mss()
-        if region:
+        self.follow_dfsm = region == "dfsm-window"
+        if self.follow_dfsm:
+            self.box = None
+        elif region:
             left, top, width, height = (int(v) for v in region.split(","))
             self.box = {"left": left, "top": top, "width": width, "height": height}
         else:
             self.box = self.sct.monitors[monitor]
 
+    @staticmethod
+    def dfsm_box() -> dict[str, int]:
+        """Follow the DFSM client area and crop its center to the model's 16:9 view."""
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        window = user32.FindWindowW(None, "DFSM  ")
+        if not window:
+            raise RuntimeError("DFSM window not found")
+        client = wintypes.RECT()
+        origin = wintypes.POINT()
+        if not user32.GetClientRect(window, ctypes.byref(client)):
+            raise RuntimeError("Could not read DFSM client area")
+        if not user32.ClientToScreen(window, ctypes.byref(origin)):
+            raise RuntimeError("Could not locate DFSM client area")
+        width, height = client.right, client.bottom
+        if width <= 0 or height <= 0:
+            raise RuntimeError("DFSM client area has zero size")
+        crop_w = min(width, int(height * 16 / 9))
+        crop_h = min(height, int(crop_w * 9 / 16))
+        return {"left": origin.x + (width - crop_w) // 2,
+                "top": origin.y + (height - crop_h) // 2,
+                "width": crop_w, "height": crop_h}
+
     def read(self) -> np.ndarray:
-        shot = np.asarray(self.sct.grab(self.box))  # BGRA
+        box = self.dfsm_box() if self.follow_dfsm else self.box
+        shot = np.asarray(self.sct.grab(box))  # BGRA
         return shot[:, :, 2::-1]  # -> RGB
 
 
@@ -188,6 +219,17 @@ def action_to_offsets(output, deflect_us: int, pitch_sign: int, roll_sign: int):
     return offsets
 
 
+def select_dfsm_action(output, allow_all_high: bool,
+                       forward_risk_margin: float = 0.0) -> str | None:
+    """Prefer forward only when its model risk is close to the safest action."""
+    if output.all_high and not allow_all_high:
+        return None
+    if (output.all_high and forward_risk_margin > 0
+            and output.risks[1] <= min(output.risks) + forward_risk_margin):
+        return "STRAIGHT"
+    return output.action
+
+
 # ---------------------------------------------------------------- main loop
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -195,13 +237,23 @@ def main():
     ap.add_argument("--output", choices=("serial", "dfsm-keyboard"), default="serial",
                     help="serial Arduino output or DFSM simulator motion keys")
     ap.add_argument("--dry-run", action="store_true", help="no control output; print decisions only")
+    ap.add_argument("--allow-all-high", action="store_true",
+                    help="DFSM only: permit motion when all risks exceed the model threshold")
+    ap.add_argument("--forward-risk-margin", type=float, default=0.05,
+                    help="DFSM only: prefer forward if its risk is within this margin of the minimum (default: 0.05; 0 = model output)")
+    ap.add_argument("--start-engaged", action="store_true",
+                    help="DFSM only: engage immediately when its window is foreground")
     ap.add_argument("--source", choices=["screen", "camera", "image"], default="screen")
-    ap.add_argument("--region", help="screen region left,top,width,height (default: whole monitor)")
+    ap.add_argument("--region", help="screen region left,top,width,height or dfsm-window (default: whole monitor)")
     ap.add_argument("--monitor", type=int, default=1)
     ap.add_argument("--camera-index", type=int, default=0)
     ap.add_argument("--image", help="still image path for --source image")
     ap.add_argument("--fake-telemetry", action="store_true",
                     help="use fixed telemetry (sim/bench only); required until a real feed exists")
+    ap.add_argument("--goal-distance-m", type=float, default=20.0,
+                    help="fixed model input: planar goal distance in metres (default: 20)")
+    ap.add_argument("--goal-bearing-deg", type=float, default=0.0,
+                    help="fixed model input: goal bearing relative to heading in degrees (default: 0 = ahead)")
     ap.add_argument("--deflect-us", type=int, default=150,
                     help="stick offset per action in us (firmware clamps to 300)")
     ap.add_argument("--pitch-sign", type=int, choices=[1, -1], default=1,
@@ -210,6 +262,10 @@ def main():
                     help="-1 if positive offset on channel D rolls left")
     ap.add_argument("--command-ttl", type=float, default=0.4,
                     help="seconds a decision is held before sticks re-center")
+    ap.add_argument("--pulse-on", type=float, default=0.10,
+                    help="DFSM only: seconds to press each model-selected motion key")
+    ap.add_argument("--pulse-off", type=float, default=0.30,
+                    help="DFSM only: centered seconds after each press, even if the next decision is identical")
     ap.add_argument("--rate-hz", type=float, default=10.0, help="target model rate")
     ap.add_argument("--max-steps", type=int, default=0, help="stop after N decisions (0 = run forever)")
     ap.add_argument("--log", default=str(ROOT / "logs" / time.strftime("run_%Y%m%d_%H%M%S.csv")))
@@ -222,12 +278,20 @@ def main():
             ap.error("DFSM keyboard output cannot use --port")
         if not args.dry_run and args.source != "screen":
             ap.error("DFSM keyboard output requires --source screen")
-        if not args.dry_run and args.max_steps < 1:
-            ap.error("DFSM keyboard output requires a positive --max-steps")
         if args.command_ttl <= 0:
             ap.error("DFSM keyboard output requires a positive --command-ttl")
+        if not 0 < args.pulse_on <= 0.25 or not 0.10 <= args.pulse_off <= 2.0:
+            ap.error("DFSM pulse requires 0 < --pulse-on <= 0.25 and 0.10 <= --pulse-off <= 2")
+    elif args.allow_all_high or args.start_engaged:
+        ap.error("--allow-all-high and --start-engaged require --output dfsm-keyboard")
     if not args.fake_telemetry:
         ap.error("no real telemetry feed exists yet; pass --fake-telemetry for sim/bench tests")
+    if not math.isfinite(args.forward_risk_margin) or not 0 <= args.forward_risk_margin <= 1:
+        ap.error("--forward-risk-margin must be finite and between 0 and 1")
+    if not math.isfinite(args.goal_distance_m) or args.goal_distance_m < 0:
+        ap.error("--goal-distance-m must be finite and nonnegative")
+    if not math.isfinite(args.goal_bearing_deg) or not -180 <= args.goal_bearing_deg <= 180:
+        ap.error("--goal-bearing-deg must be finite and between -180 and 180")
 
     if args.source == "screen":
         source = ScreenSource(args.region, args.monitor)
@@ -245,12 +309,16 @@ def main():
     print(f"Warmup done in {time.perf_counter() - t0:.1f}s on {policy.depth_device}.")
     policy.reset()
 
+    if args.start_engaged and not dfsm_is_foreground():
+        ap.error("--start-engaged requires the DFSM window to be foreground")
+
     if args.output == "dfsm-keyboard" and not args.dry_run:
         sender = DFSMKeyboardSender()
-        print("DFSM: LEFT=Delete, STRAIGHT=Home, RIGHT=PageDown; release=hover.")
+        print(f"DFSM: LEFT=Delete, STRAIGHT=Home, RIGHT=PageDown; "
+              f"each press {args.pulse_on:.2f}s, centered gap {args.pulse_off:.2f}s.")
     else:
         sender = StickSender(None if args.dry_run else args.port, rate_hz=20.0)
-    state = {"engaged": False, "quit": False}
+    state = {"engaged": args.start_engaged, "quit": False}
 
     try:
         import keyboard
@@ -277,7 +345,8 @@ def main():
         keyboard.add_hotkey("f10", stop)
         keyboard.add_hotkey("esc", stop)
         keyboard.add_hotkey("f12", quit_)
-        print("F9 engage/disengage, F10 or Esc stop, F12 quit. Starting DISENGAGED.")
+        print("F9 engage/disengage, F10 or Esc stop, F12 quit. "
+              + ("Starting ENGAGED." if state["engaged"] else "Starting DISENGAGED."))
     except ImportError:
         if args.output == "dfsm-keyboard" and not args.dry_run:
             sender.close()
@@ -288,39 +357,59 @@ def main():
     log_file = open(args.log, "w", newline="")
     log = csv.writer(log_file)
     log.writerow(["t", "engaged", "action", "risk_left", "risk_straight", "risk_right",
-                  "all_high", "dA", "dB", "dC", "dD", "latency_ms", "output_mode", "dfsm_key_requested"])
+                  "all_high", "dA", "dB", "dC", "dD", "latency_ms", "output_mode",
+                  "dfsm_key_requested", "commanded_action"])
     print(f"Logging to {args.log}")
 
-    telemetry = dict(goal_distance_m=20.0, goal_bearing_rad=0.0,
+    telemetry = dict(goal_distance_m=args.goal_distance_m,
+                     goal_bearing_rad=math.radians(args.goal_bearing_deg),
                      body_velocity_mps=(0.0, 0.0, 0.0), heading_rad=0.0, altitude_agl_m=1.5)
+    print(f"Fixed model goal input: {args.goal_distance_m:.1f} m, "
+          f"{args.goal_bearing_deg:+.1f} deg relative to heading; no live goal updates.")
+    if args.output == "dfsm-keyboard" and args.goal_bearing_deg != 0:
+        print("WARNING: DFSM keys move in the body frame, not the model's goal frame; "
+              "a nonzero goal bearing is for input experiments, not reliable navigation.")
     period = 1.0 / args.rate_hz
     steps = 0
+    was_focus_paused = False
     try:
         while not state["quit"]:
             start = time.perf_counter()
-            if args.output == "dfsm-keyboard" and state["engaged"] and not dfsm_is_foreground():
-                stop()
+            focus_paused = (args.output == "dfsm-keyboard" and state["engaged"]
+                            and not dfsm_is_foreground())
+            if focus_paused:
+                sender.center()
+            if focus_paused != was_focus_paused:
+                print(">>> PAUSED: DFSM lost focus, motion keys released" if focus_paused
+                      else ">>> RESUMED: DFSM foreground")
+            was_focus_paused = focus_paused
+            active = state["engaged"] and not focus_paused
             rgb = to_model_rgb(source.read())
             out = policy.step_rgb(rgb, **telemetry)
             latency = (time.perf_counter() - start) * 1000
             offsets = action_to_offsets(out, args.deflect_us, args.pitch_sign, args.roll_sign)
-            dfsm_action = None if out.all_high else out.action
+            dfsm_action = select_dfsm_action(
+                out, args.allow_all_high,
+                args.forward_risk_margin if args.output == "dfsm-keyboard" else 0.0)
             dfsm_key = ACTION_KEYS[dfsm_action] if dfsm_action else None
             sent_key = ""
-            if state["engaged"]:
+            if active:
                 if args.output == "dfsm-keyboard" and not args.dry_run:
-                    sender.set(dfsm_action, args.command_ttl)
+                    sender.pulse(dfsm_action, args.pulse_on, args.pulse_off)
                     sent_key = dfsm_key or ""
                 else:
                     sender.set(offsets, args.command_ttl)
             r = out.risks
-            flag = " ALL_HIGH->hover" if out.all_high else ""
-            print(f"{'ENG' if state['engaged'] else 'off'} {out.action:8s} "
+            flag = (" ALL_HIGH" if args.allow_all_high else " ALL_HIGH->hover") if out.all_high else ""
+            if args.output == "dfsm-keyboard" and dfsm_action != out.action:
+                flag += f" ->command {dfsm_action or 'HOVER'}"
+            print(f"{'ENG' if active else 'PAUSE' if focus_paused else 'off'} {out.action:8s} "
                   f"risk L{r[0]:.2f} S{r[1]:.2f} R{r[2]:.2f}{flag}  "
                   f"{latency:5.0f} ms{'  (slower than ' + str(args.rate_hz) + ' Hz)' if latency > period * 1000 else ''}")
-            log.writerow([f"{time.time():.3f}", int(state["engaged"]), out.action,
+            log.writerow([f"{time.time():.3f}", int(active), out.action,
                           *(f"{x:.4f}" for x in r), int(out.all_high), *offsets,
-                          f"{latency:.0f}", args.output, sent_key])
+                          f"{latency:.0f}", args.output, sent_key,
+                          dfsm_action if active and not args.dry_run else ""])
             steps += 1
             if args.max_steps and steps >= args.max_steps:
                 break

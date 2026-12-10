@@ -49,8 +49,21 @@ conda run -n ECE534-drone-methodC python -B autonomy\model\rgb_inference_test.py
 
 The DFSM right-stick motion layout uses Home for forward, Delete for left
 translation, and PageDown for right translation. Releasing all three keys makes
-the drone hover in place, including on `all_high` and STOP. The adapter does
-not press start, takeoff, altitude, or pause keys.
+the drone hover in place, including on STOP. By default, `all_high` also hovers;
+`--allow-all-high` makes the DFSM adapter send the model's lowest-risk action
+even when all three risks exceed its threshold. The adapter does not press
+start, takeoff, altitude, or pause keys.
+
+For the current forward goal, the simulator adapter prefers Home only when its
+model risk is within `--forward-risk-margin 0.05` of the safest direction. Set
+the margin to `0` to send the model action unchanged. The CSV logs both the
+model `action` and the `commanded_action` sent when engaged. Each command is a
+short press followed by a centered gap, including repeated Home commands.
+`--goal-distance-m` and `--goal-bearing-deg` change the
+fixed goal inputs supplied to the model (defaults: 20 m, 0° straight ahead).
+These values do not update as the drone moves. For an off-axis destination,
+the DFSM body-frame keys also need a goal-frame motion adapter; the current
+bridge cannot navigate to an arbitrary point from these fixed values alone.
 
 Install the two simulator-only dependencies in the tested Conda environment:
 
@@ -66,19 +79,26 @@ conda run -n ECE534-drone-methodC python -B autonomy\tools\dfsm_keyboard.py --te
 ~~~
 
 The bridge has an optional `--output dfsm-keyboard` mode. It starts disengaged;
-F9 engages, F10/Esc releases motion keys, and F12 exits. It requires a positive
-`--max-steps`, screen input, and `--fake-telemetry` until telemetry is integrated.
+F9 engages, F10/Esc releases motion keys, and F12 exits. It requires screen
+input and `--fake-telemetry` until telemetry is integrated. `--max-steps 0`
+runs continuously until stopped. `--start-engaged` begins only when DFSM is
+foreground. If DFSM loses focus, the bridge releases motion keys and resumes
+automatically when DFSM returns to the foreground.
 For example, from the repository root:
 
 ~~~powershell
-conda run -n ECE534-drone-methodC python -B autonomy\tools\autonomy_bridge.py --output dfsm-keyboard --source screen --region '700,145,1080,608' --fake-telemetry --max-steps 100
+conda run -n ECE534-drone-methodC python -B autonomy\tools\autonomy_bridge.py --output dfsm-keyboard --source screen --region dfsm-window --fake-telemetry --goal-distance-m 20 --goal-bearing-deg 0 --allow-all-high --forward-risk-margin 0.05 --start-engaged --pulse-on 0.10 --pulse-off 0.30 --max-steps 0
 ~~~
 
-The example region matches one 1920×1080 two-window layout and must be checked
-again if the windows move.
+The `dfsm-window` region follows the DFSM client area when the window moves or
+resizes and crops its center to 16:9.
 This path has no real telemetry and is not a validated navigation controller.
-On the tested DFSM water scene, every model decision was `all_high`, so the
-bridge requested no motion keys. Do not use this example for unattended flight.
+In a bounded 80-step DFSM run on 2026-12-03 using `--allow-all-high`, all 80
+decisions were `all_high` and `LEFT`. The adapter requested Delete throughout;
+the simulator's distance readout changed from 87.3 m to 186.8 m while the drone
+slid left over the water. This confirms the keyboard output moves the simulated
+drone, but it does not demonstrate obstacle avoidance: the bridge still uses
+fixed fake telemetry instead of live goal and velocity data.
 
 To inspect exactly what reaches the model, capture one frame without control
 output. RGB, normalized depth, and risk reports go under the ignored `logs/`

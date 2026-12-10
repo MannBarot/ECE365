@@ -67,6 +67,17 @@ class DFSMKeyboardSender:
             self.expires = 0.0
         self.wake.set()
 
+    def pulse(self, action: str | None, on_s: float, off_s: float) -> None:
+        """Send one decision as a short press followed by a centered gap."""
+        if on_s <= 0 or off_s <= 0:
+            raise ValueError("pulse on/off durations must be positive")
+        self.set(action, on_s)
+        try:
+            time.sleep(on_s)
+        finally:
+            self.center()
+        time.sleep(off_s)
+
     def _run(self) -> None:
         try:
             while self.running:
