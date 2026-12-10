@@ -22,6 +22,11 @@ from autonomy_bridge import to_model_rgb, MethodCInterface, MethodCSelector, ACT
 ROOT = Path(__file__).resolve().parents[1]
 COMMANDS = {"LEFT": b"j", "STRAIGHT": b"i", "RIGHT": b"l"}
 CHANNEL_NUDGES = ((b"w", b"s"), (b"d", b"a"), (b"i", b"k"), (b"l", b"j"))
+PULSE_UNIT_US = 50  # --steps counts 50 us units, the firmware's step after reset
+# The calibration halves the firmware step down to 1 us. Doubling can never
+# return to 50 us (1, 2, 4, ... 32, 64), so it restores 32 us and the sender
+# scales the number of nudges to keep each pulse close to the requested size.
+CALIBRATED_STEP_US = 32
 
 
 def center_offset_commands(offsets):
@@ -41,6 +46,7 @@ def center_offset_commands(offsets):
             break
         commands.extend(b"-")
         step //= 2
+    commands.extend(b"+" * 5)  # 1 us -> 32 us; otherwise every pulse is 1 us per nudge
     commands.extend(b"xc")
     return bytes(commands)
 
@@ -183,6 +189,8 @@ class ControllerSender:
             serial_factory = serial.Serial
         self.serial = serial_factory(port, 115200, timeout=0)
         self.clock, self.steps, self.on_s, self.off_s = clock, steps, on_s, off_s
+        self.step_us = CALIBRATED_STEP_US if calibration else PULSE_UNIT_US
+        self.nudges = max(1, round(steps * PULSE_UNIT_US / self.step_us))
         self.lock = threading.RLock()
         self.wake = threading.Event()
         self.running = True
@@ -209,6 +217,8 @@ class ControllerSender:
                       f"Arduino: {calibration_reply.strip()}", flush=True)
             self._center()
             print(banner.strip(), flush=True)
+            print(f"Pulse: {self.nudges} x {self.step_us} us = {self.nudges * self.step_us} us "
+                  f"for {on_s:.2f} s, then centered for {off_s:.2f} s", flush=True)
             self.thread = threading.Thread(target=self._run, name="arduino-pulse", daemon=False)
             self.thread.start()
         except BaseException:
@@ -252,7 +262,7 @@ class ControllerSender:
                 action = self.pending
                 self.pending = None
                 self._center()
-                self.serial.write(COMMANDS[action] * self.steps)
+                self.serial.write(COMMANDS[action] * self.nudges)
                 self.serial.flush()
                 self.active = True
                 self.release_at = now + self.on_s

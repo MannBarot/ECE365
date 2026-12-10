@@ -70,11 +70,14 @@ class SenderTests(unittest.TestCase):
         for command in commands[:-2]:
             if command == ord("-"):
                 step //= 2
+            elif command == ord("+"):
+                step *= 2
             else:
                 channel, sign = mapping[command]
                 values[channel] += sign * step
         self.assertEqual(tuple(values), offsets)
         self.assertEqual(commands[-2:], b"xc")
+        self.assertEqual(step, 32)  # pulse step restored, not left at 1 us
         self.assertEqual(center_offset_commands((0, 0, 0, 0)), b"")
 
     def test_short_pulses_release_even_for_repeated_forward(self):
@@ -105,6 +108,19 @@ class SenderTests(unittest.TestCase):
         finally:
             sender.close()
         self.assertTrue(serial.closed)
+
+    def test_calibrated_pulse_keeps_requested_size(self):
+        clock, serial = Clock(), FakeSerial()
+        sender = ControllerSender("COM3", serial_factory=lambda *args, **kw: serial,
+                                  clock=clock, reset_s=0, center_offsets=(0, 90, 50, 0))
+        try:
+            sender.resume()
+            sender.submit("STRAIGHT")
+            sender.wake.set()
+            time.sleep(0.03)
+            self.assertEqual(serial.writes[-2:], [b"c", b"iiiii"])  # 5 x 32 = 160 us
+        finally:
+            sender.close()
 
     def test_letterbox_crop_keeps_video_and_discards_black_bars(self):
         frame = np.zeros((500, 800, 3), dtype=np.uint8)
