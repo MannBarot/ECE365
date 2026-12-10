@@ -4,8 +4,8 @@ Usage:  pip install pyserial keyboard
         python tools/keyboard_control.py COM3
 
 Keys are read globally, so they work while the simulator window has focus.
-Keys: arrow keys right stick, Z/X/N/M left stick (z up, x down, n left,
-m right), c center, v save current values as center, b sweep test,
+Keys: arrow keys right stick, N/M left stick horizontal (n left, m right),
+Z/X left vertical pending wiring check, c center both sticks,
 +/- step size, ? print, q quit.
 Holding a stick key repeats it every REPEAT_S seconds.
 """
@@ -19,15 +19,17 @@ import serial.tools.list_ports
 
 REPEAT_S = 0.03  # how often a held stick key resends its command
 
-# Physical key -> firmware command. Firmware: wasd = left stick,
-# ijkl = right stick, x = save center, z = sweep.
+# Physical key -> firmware command. On this controller, channel A moves the
+# left stick horizontally; channel B has not produced a visible response yet.
+# Firmware: w/s = channel A, a/d = channel B, ijkl = right stick.
 STICK_KEYS = {
     "up": "i", "left": "j", "down": "k", "right": "l",  # right stick
-    "z": "w", "x": "s", "n": "a", "m": "d",               # left stick
+    "z": "d", "x": "a",  # left vertical: channel B, pending wiring check
+    "n": "s", "m": "w",  # left horizontal: verified channel A
 }
 # Sent once per press, not repeated while held.
 ONESHOT_KEYS = {
-    "c": "c", "v": "x", "b": "z",
+    "c": "c",
     "=": "+", "+": "+", "-": "-", "/": "?",
 }
 QUIT_KEY = "q"
@@ -117,8 +119,8 @@ def main():
         finally:
             port.close()
         return 0
-    print("Right stick: arrow keys   Left stick: Z up, X down, N left, M right")
-    print("c center, v save current as center, b sweep test, +/- step, ? print, q quit")
+    print("Right stick: arrow keys   Left stick: N left, M right; Z/X vertical pending wiring check")
+    print("c center both sticks, +/- step, ? print, q quit")
     print("Keys work even when this window is not focused.")
 
     was_down = set()
@@ -148,6 +150,8 @@ def main():
                 print(data.decode(errors="replace"), end="", flush=True)
             time.sleep(0.005)
     finally:
+        port.write(b"c")  # release every stick even on Ctrl+C or an input error
+        port.flush()
         time.sleep(0.1)
         print(port.read(1000).decode(errors="replace"), end="")
         port.close()
