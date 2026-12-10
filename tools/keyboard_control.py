@@ -9,8 +9,9 @@ m right), c center, v save current values as center, b sweep test,
 +/- step size, ? print, q quit.
 Holding a stick key repeats it every REPEAT_S seconds.
 """
-import sys
+import argparse
 import time
+from pathlib import Path
 
 import keyboard
 import serial
@@ -32,22 +33,90 @@ ONESHOT_KEYS = {
 QUIT_KEY = "q"
 
 
-def main():
-    if len(sys.argv) < 2:
-        print("usage: python keyboard_control.py COMx")
-        sys.exit(1)
+def run_sequence_test(port, step_count, hold_s, capture_region, capture_dir):
+    """Exercise the existing Arduino serial protocol without OS key events."""
+    if not 1 <= step_count <= 6:
+        raise ValueError("step_count must be 1..6")
+    if not 0 < hold_s <= 2:
+        raise ValueError("hold_s must be in (0, 2]")
+    box = None
+    if capture_region:
+        left, top, width, height = (int(v) for v in capture_region.split(","))
+        box = {"left": left, "top": top, "width": width, "height": height}
+        capture_dir.mkdir(parents=True, exist_ok=True)
+
+    def capture(name):
+        if box is None:
+            return
+        import mss
+        from PIL import Image
+
+        with mss.MSS() as screen:
+            shot = screen.grab(box)
+        Image.frombytes("RGB", shot.size, shot.rgb).save(capture_dir / name)
+
+    sequence = (("FORWARD", "up"), ("LEFT", "left"), ("RIGHT", "right")) * 2
     try:
-        port = serial.Serial(sys.argv[1], 115200, timeout=0)
+        port.write(b"c")
+        time.sleep(0.2)
+        capture("00_centered.png")
+        for index, (action, key) in enumerate(sequence, 1):
+            command = STICK_KEYS[key].encode()
+            port.write(command * step_count)
+            port.flush()
+            time.sleep(hold_s / 2)
+            capture(f"{index:02d}_{action.lower()}_held.png")
+            time.sleep(hold_s / 2)
+            print(f"{index}/6 {action}: {command.decode()} x{step_count}", flush=True)
+            print(port.read(1000).decode(errors="replace"), end="", flush=True)
+            port.write(b"c")
+            time.sleep(0.2)
+            capture(f"{index:02d}_{action.lower()}_centered.png")
+    finally:
+        port.write(b"c")
+        port.flush()
+        print("Sequence finished; all Arduino channels centered.", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("port", help="Arduino serial port, e.g. COM3")
+    parser.add_argument("--sequence-test", action="store_true",
+                        help="send FORWARD, LEFT, RIGHT twice through Arduino, then center")
+    parser.add_argument("--step-count", type=int, default=6,
+                        help="50 us increments per motion in sequence test (1..6)")
+    parser.add_argument("--hold-s", type=float, default=0.8,
+                        help="seconds per motion in sequence test (0..2]")
+    parser.add_argument("--capture-region", help="screen left,top,width,height")
+    parser.add_argument("--capture-dir", type=Path)
+    args = parser.parse_args()
+    if args.capture_region and not args.capture_dir:
+        parser.error("--capture-region requires --capture-dir")
+    if args.capture_dir and not args.capture_region:
+        parser.error("--capture-dir requires --capture-region")
+    if args.sequence_test and not 1 <= args.step_count <= 6:
+        parser.error("--step-count must be 1..6")
+    if args.sequence_test and not 0 < args.hold_s <= 2:
+        parser.error("--hold-s must be in (0, 2]")
+    try:
+        port = serial.Serial(args.port, 115200, timeout=0)
     except serial.SerialException as e:
         if "Access is denied" in str(e) or "PermissionError" in str(e):
-            print(f"{sys.argv[1]} is busy: close the Arduino Serial Monitor/Plotter "
+            print(f"{args.port} is busy: close the Arduino Serial Monitor/Plotter "
                   "(or the whole Arduino IDE) and any other script using it, then retry.")
         else:
-            print(f"Could not open {sys.argv[1]}: {e}")
+            print(f"Could not open {args.port}: {e}")
             print("Available ports:", [p.device for p in serial.tools.list_ports.comports()])
-        sys.exit(1)
+        raise SystemExit(1)
     time.sleep(2)  # Uno resets when the port opens
     print(port.read(1000).decode(errors="replace"), end="")
+    if args.sequence_test:
+        try:
+            run_sequence_test(port, args.step_count, args.hold_s,
+                              args.capture_region, args.capture_dir)
+        finally:
+            port.close()
+        return 0
     print("Right stick: arrow keys   Left stick: Z up, X down, N left, M right")
     print("c center, v save current as center, b sweep test, +/- step, ? print, q quit")
     print("Keys work even when this window is not focused.")

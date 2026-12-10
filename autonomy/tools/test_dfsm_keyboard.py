@@ -101,6 +101,25 @@ class DFSMKeyboardTests(unittest.TestCase):
         finally:
             sender.close()
 
+    def test_nonblocking_pulses_keep_a_centered_gap(self):
+        keys = FakeKeyboard()
+        sender = DFSMKeyboardSender(keyboard_api=keys, foreground=lambda: True)
+        try:
+            start = time.monotonic()
+            self.assertTrue(sender.try_pulse("STRAIGHT", 0.05, 0.05))
+            self.assertLess(time.monotonic() - start, 0.04)
+            wait_for(lambda: len(keys.snapshot()) == 2)
+            self.assertFalse(sender.try_pulse("STRAIGHT", 0.05, 0.05))
+            time.sleep(0.08)
+            self.assertTrue(sender.try_pulse("STRAIGHT", 0.05, 0.05))
+            wait_for(lambda: len(keys.snapshot()) == 4)
+            self.assertEqual(keys.snapshot(), [
+                ("down", "home"), ("up", "home"),
+                ("down", "home"), ("up", "home"),
+            ])
+        finally:
+            sender.close()
+
 
 if __name__ == "__main__":
     unittest.main()

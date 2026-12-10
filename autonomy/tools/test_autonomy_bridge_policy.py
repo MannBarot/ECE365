@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import unittest
 
 from autonomy_bridge import select_dfsm_action
+from method_c_selector import MethodCSelector
 
 
 class ModelOutputTests(unittest.TestCase):
@@ -35,6 +36,29 @@ class ModelOutputTests(unittest.TestCase):
         output = SimpleNamespace(action="STRAIGHT", risks=(0.01, 0.02, 0.03), all_high=False)
         self.assertEqual(select_dfsm_action(output, True, 0.05), "STRAIGHT")
 
+
+class ValidationSelectorTests(unittest.TestCase):
+    def setUp(self):
+        self.selector = MethodCSelector((0.0, 0.5, 0.0), 0.10, 0.10, 0.05)
+
+    def test_low_risk_keeps_original_progress_priority(self):
+        self.assertEqual(self.selector.choose((0.02, 0.09, 0.01)), (1, False))
+        self.assertEqual(self.selector.choose((0.02, 0.10, 0.01)), (2, False))
+
+    def test_forward_bonus_applies_only_when_all_high(self):
+        self.assertEqual(self.selector.choose((0.15, 0.20, 0.30)), (1, True))
+
+    def test_hysteresis_prevents_small_switch_then_allows_large_switch(self):
+        self.assertEqual(self.selector.choose((0.11, 0.50, 0.40)), (0, True))
+        self.assertEqual(self.selector.choose((0.15, 0.50, 0.11)), (0, True))
+        self.assertEqual(self.selector.choose((0.20, 0.50, 0.11)), (2, True))
+        self.selector.reset()
+        self.assertEqual(self.selector.choose((0.15, 0.50, 0.11)), (2, True))
+
+    def test_inactive_inference_does_not_change_previous_action(self):
+        self.selector.choose((0.11, 0.50, 0.40))
+        self.selector.choose((0.90, 0.50, 0.11), remember=False)
+        self.assertEqual(self.selector.prev, 0)
 
 if __name__ == "__main__":
     unittest.main()

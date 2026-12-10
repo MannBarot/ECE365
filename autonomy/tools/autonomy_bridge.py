@@ -46,7 +46,8 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "model"))
-from method_c_interface import MethodCInterface  # noqa: E402
+from method_c_interface import ACTION_NAMES, MethodCInterface  # noqa: E402
+from method_c_selector import MethodCSelector  # noqa: E402
 from dfsm_keyboard import ACTION_KEYS, DFSMKeyboardSender, dfsm_is_foreground
 
 IMAGE_HW = (126, 224)
@@ -241,6 +242,8 @@ def main():
                     help="DFSM only: permit motion when all risks exceed the model threshold")
     ap.add_argument("--forward-risk-margin", type=float, default=0.05,
                     help="DFSM only: prefer forward if its risk is within this margin of the minimum (default: 0.05; 0 = model output)")
+    ap.add_argument("--dfsm-selector", choices=("legacy", "val-thr010-fwd-hyst"),
+                    default="legacy", help="DFSM selector: existing behavior or DCC validation-only threshold 0.10, forward bonus 0.10, hysteresis 0.05")
     ap.add_argument("--start-engaged", action="store_true",
                     help="DFSM only: engage immediately when its window is foreground")
     ap.add_argument("--source", choices=["screen", "camera", "image"], default="screen")
@@ -282,6 +285,8 @@ def main():
             ap.error("DFSM keyboard output requires a positive --command-ttl")
         if not 0 < args.pulse_on <= 0.25 or not 0.10 <= args.pulse_off <= 2.0:
             ap.error("DFSM pulse requires 0 < --pulse-on <= 0.25 and 0.10 <= --pulse-off <= 2")
+    elif args.dfsm_selector != "legacy":
+        ap.error("--dfsm-selector requires --output dfsm-keyboard")
     elif args.allow_all_high or args.start_engaged:
         ap.error("--allow-all-high and --start-engaged require --output dfsm-keyboard")
     if not args.fake_telemetry:
@@ -308,6 +313,8 @@ def main():
     policy.warmup()
     print(f"Warmup done in {time.perf_counter() - t0:.1f}s on {policy.depth_device}.")
     policy.reset()
+    val_selector = (MethodCSelector(policy.progress_scores, 0.10, 0.10, 0.05)
+                    if args.dfsm_selector == "val-thr010-fwd-hyst" else None)
 
     if args.start_engaged and not dfsm_is_foreground():
         ap.error("--start-engaged requires the DFSM window to be foreground")
@@ -358,7 +365,8 @@ def main():
     log = csv.writer(log_file)
     log.writerow(["t", "engaged", "action", "risk_left", "risk_straight", "risk_right",
                   "all_high", "dA", "dB", "dC", "dD", "latency_ms", "output_mode",
-                  "dfsm_key_requested", "commanded_action"])
+                  "dfsm_key_requested", "commanded_action", "dfsm_selector",
+                  "selector_all_high", "selected_action"])
     print(f"Logging to {args.log}")
 
     telemetry = dict(goal_distance_m=args.goal_distance_m,
@@ -366,41 +374,65 @@ def main():
                      body_velocity_mps=(0.0, 0.0, 0.0), heading_rad=0.0, altitude_agl_m=1.5)
     print(f"Fixed model goal input: {args.goal_distance_m:.1f} m, "
           f"{args.goal_bearing_deg:+.1f} deg relative to heading; no live goal updates.")
+    if val_selector is not None:
+        print("DFSM validation selector: threshold 0.10, forward bonus 0.10, "
+              "hysteresis 0.05; unchanged model risks; all-high still chooses an action.")
     if args.output == "dfsm-keyboard" and args.goal_bearing_deg != 0:
         print("WARNING: DFSM keys move in the body frame, not the model's goal frame; "
               "a nonzero goal bearing is for input experiments, not reliable navigation.")
     period = 1.0 / args.rate_hz
     steps = 0
     was_focus_paused = False
+    was_active = False
     try:
         while not state["quit"]:
             start = time.perf_counter()
-            focus_paused = (args.output == "dfsm-keyboard" and state["engaged"]
-                            and not dfsm_is_foreground())
+            needs_dfsm_frame = (args.output == "dfsm-keyboard" and args.source == "screen"
+                                and args.region == "dfsm-window")
+            dfsm_focused = dfsm_is_foreground() if args.output == "dfsm-keyboard" else True
+            focus_paused = ((state["engaged"] or needs_dfsm_frame) and not dfsm_focused)
             if focus_paused:
                 sender.center()
-            if focus_paused != was_focus_paused:
-                print(">>> PAUSED: DFSM lost focus, motion keys released" if focus_paused
-                      else ">>> RESUMED: DFSM foreground")
-            was_focus_paused = focus_paused
-            active = state["engaged"] and not focus_paused
+                if was_active:
+                    policy.reset()  # do not bridge a gap in the depth history
+                if not was_focus_paused:
+                    print(">>> PAUSED: DFSM lost focus, motion keys released")
+                was_focus_paused = True
+                was_active = False
+                time.sleep(0.2)
+                continue
+            if was_focus_paused:
+                print(">>> RESUMED: DFSM foreground")
+            was_focus_paused = False
+            active = state["engaged"]
+            if active != was_active:
+                policy.reset()
+                if val_selector is not None:
+                    val_selector.reset()
+            was_active = active
             rgb = to_model_rgb(source.read())
             out = policy.step_rgb(rgb, **telemetry)
             latency = (time.perf_counter() - start) * 1000
             offsets = action_to_offsets(out, args.deflect_us, args.pitch_sign, args.roll_sign)
-            dfsm_action = select_dfsm_action(
-                out, args.allow_all_high,
-                args.forward_risk_margin if args.output == "dfsm-keyboard" else 0.0)
+            if val_selector is not None:
+                chosen, selector_all_high = val_selector.choose(out.risks, remember=active)
+                dfsm_action = ACTION_NAMES[chosen]
+            else:
+                selector_all_high = out.all_high
+                dfsm_action = select_dfsm_action(
+                    out, args.allow_all_high,
+                    args.forward_risk_margin if args.output == "dfsm-keyboard" else 0.0)
             dfsm_key = ACTION_KEYS[dfsm_action] if dfsm_action else None
             sent_key = ""
             if active:
                 if args.output == "dfsm-keyboard" and not args.dry_run:
-                    sender.pulse(dfsm_action, args.pulse_on, args.pulse_off)
-                    sent_key = dfsm_key or ""
+                    if sender.try_pulse(dfsm_action, args.pulse_on, args.pulse_off):
+                        sent_key = dfsm_key or ""
                 else:
                     sender.set(offsets, args.command_ttl)
             r = out.risks
-            flag = (" ALL_HIGH" if args.allow_all_high else " ALL_HIGH->hover") if out.all_high else ""
+            flag = (" ALL_HIGH" if (args.allow_all_high or val_selector is not None)
+                    else " ALL_HIGH->hover") if selector_all_high else ""
             if args.output == "dfsm-keyboard" and dfsm_action != out.action:
                 flag += f" ->command {dfsm_action or 'HOVER'}"
             print(f"{'ENG' if active else 'PAUSE' if focus_paused else 'off'} {out.action:8s} "
@@ -409,7 +441,9 @@ def main():
             log.writerow([f"{time.time():.3f}", int(active), out.action,
                           *(f"{x:.4f}" for x in r), int(out.all_high), *offsets,
                           f"{latency:.0f}", args.output, sent_key,
-                          dfsm_action if active and not args.dry_run else ""])
+                          dfsm_action if (active and not args.dry_run
+                                          and (args.output != "dfsm-keyboard" or sent_key)) else "",
+                          args.dfsm_selector, int(selector_all_high), dfsm_action or ""])
             steps += 1
             if args.max_steps and steps >= args.max_steps:
                 break

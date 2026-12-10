@@ -59,6 +59,17 @@ model risk is within `--forward-risk-margin 0.05` of the safest direction. Set
 the margin to `0` to send the model action unchanged. The CSV logs both the
 model `action` and the `commanded_action` sent when engaged. Each command is a
 short press followed by a centered gap, including repeated Home commands.
+Inference continues between pulses, so a 0.10 s press and 0.30 s centered gap
+do not stretch the model's 10 Hz depth history. `dfsm_key_requested` is filled
+only when a pulse actually starts.
+
+`--dfsm-selector val-thr010-fwd-hyst` enables the DCC validation selector:
+threshold 0.10; if all three risks exceed it, subtract 0.10 from STRAIGHT's
+risk and keep the previous action unless another score is more than 0.05 lower.
+It uses unchanged model weights and selects an action even when all three risks
+are high. The default `legacy` profile preserves the earlier DFSM behavior and
+`--forward-risk-margin` setting. The reported 83.0% validation success and 17%
+collision rate are not test-set or DJI Virtual Flight results.
 `--goal-distance-m` and `--goal-bearing-deg` change the
 fixed goal inputs supplied to the model (defaults: 20 m, 0° straight ahead).
 These values do not update as the drone moves. For an off-axis destination,
@@ -83,12 +94,17 @@ F9 engages, F10/Esc releases motion keys, and F12 exits. It requires screen
 input and `--fake-telemetry` until telemetry is integrated. `--max-steps 0`
 runs continuously until stopped. `--start-engaged` begins only when DFSM is
 foreground. If DFSM loses focus, the bridge releases motion keys and resumes
-automatically when DFSM returns to the foreground.
+automatically when DFSM returns to the foreground. Inference pauses while the
+DFSM window is minimized or behind another app, and its depth history resets
+on resume.
 For example, from the repository root:
 
 ~~~powershell
 conda run -n ECE534-drone-methodC python -B autonomy\tools\autonomy_bridge.py --output dfsm-keyboard --source screen --region dfsm-window --fake-telemetry --goal-distance-m 20 --goal-bearing-deg 0 --allow-all-high --forward-risk-margin 0.05 --start-engaged --pulse-on 0.10 --pulse-off 0.30 --max-steps 0
 ~~~
+
+To try the validation selector in DFSM, replace `--forward-risk-margin 0.05`
+with `--dfsm-selector val-thr010-fwd-hyst` and use `--rate-hz 10`.
 
 The `dfsm-window` region follows the DFSM client area when the window moves or
 resizes and crops its center to 16:9.

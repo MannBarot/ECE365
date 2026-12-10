@@ -43,6 +43,7 @@ class DFSMKeyboardSender:
         self.expires = 0.0
         self.pressed: str | None = None
         self.press_count = 0
+        self.next_pulse_at = 0.0
         self.running = True
         self.error: Exception | None = None
         self.thread = threading.Thread(target=self._run, daemon=True)
@@ -65,6 +66,7 @@ class DFSMKeyboardSender:
         with self.lock:
             self.action = None
             self.expires = 0.0
+            self.next_pulse_at = 0.0
         self.wake.set()
 
     def pulse(self, action: str | None, on_s: float, off_s: float) -> None:
@@ -77,6 +79,25 @@ class DFSMKeyboardSender:
         finally:
             self.center()
         time.sleep(off_s)
+
+    def try_pulse(self, action: str | None, on_s: float, off_s: float) -> bool:
+        """Schedule a short press without blocking image inference.
+
+        Decisions may arrive faster than the key can be pulsed. In that case
+        the newest decision is used at the next eligible pulse, while every
+        repeated key press still has a centered gap.
+        """
+        if on_s <= 0 or off_s <= 0:
+            raise ValueError("pulse on/off durations must be positive")
+        if action is None:
+            self.center()
+            return False
+        now = time.monotonic()
+        if now < self.next_pulse_at:
+            return False
+        self.set(action, on_s)
+        self.next_pulse_at = now + on_s + off_s + 0.02  # allow worker to release
+        return True
 
     def _run(self) -> None:
         try:

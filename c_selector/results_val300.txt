@@ -1,0 +1,19 @@
+C deployed (val)             n=300 success 70.3% [65-75]  S/M/D 82 / 77 / 52  coll 16%  timeout 13%  oob 1%  time_ratio 1.35
+C thr0.10+fwd+hyst (val)     n=300 success 83.0% [78-87]  S/M/D 93 / 88 / 68  coll 17%  timeout 0%  oob 0%  time_ratio 1.17
+A final (val)                n=300 success 69.3% [64-74]  S/M/D 89 / 72 / 47  coll 31%  timeout 0%  oob 0%  time_ratio 1.01
+  new vs deployed: new only 64, deployed only 26, p = 0.0001
+  new vs A: new only 66, A only 25, p = 0.0000
+  new vs deployed: new only 15, deployed only 4, p = 0.0192
+   ^ sparse
+  new vs deployed: new only 18, deployed only 7, p = 0.0433
+   ^ medium
+  new vs deployed: new only 31, deployed only 15, p = 0.0259
+   ^ dense
+  new vs deployed: new only 21, deployed only 10, p = 0.0708
+   ^ indices 0-29 (the small test)
+  new vs deployed: new only 43, deployed only 16, p = 0.0006
+   ^ indices 30-99 (fresh)
+episodes with >5% overrun steps in either run: 9
+  new vs deployed: new only 62, deployed only 26, p = 0.0002
+   ^ excluding them
+either C version succeeds: 275 / 300

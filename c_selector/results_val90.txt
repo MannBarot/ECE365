@@ -1,0 +1,4 @@
+base      n=90 succ 64 (71.1% [61-79]) S/M/D(of 30) 22/25/17 coll 15 tout 11 oob 0 | vs base +0/-0 p=1.000 | time_ratio med 1.35 | overrun>5% eps 0
+thr010    n=90 succ 61 (67.8% [58-77]) S/M/D(of 30) 24/22/15 coll 19 tout 10 oob 0 | vs base +8/-11 p=0.648 | time_ratio med 1.26 | overrun>5% eps 0
+thr030    n=90 succ 69 (76.7% [67-84]) S/M/D(of 30) 28/24/17 coll 15 tout 6 oob 0 | vs base +15/-10 p=0.424 | time_ratio med 1.13 | overrun>5% eps 12
+thr010fh  n=90 succ 75 (83.3% [74-90]) S/M/D(of 30) 28/24/23 coll 14 tout 1 oob 0 | vs base +21/-10 p=0.071 | time_ratio med 1.18 | overrun>5% eps 5
