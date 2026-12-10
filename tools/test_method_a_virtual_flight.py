@@ -136,6 +136,31 @@ class OutputTests(unittest.TestCase):
         self.control.tick()
         self.assertFalse(self.control.snapshot()['armed'])
 
+    def test_continuous_mode_rearms_after_focus_and_stays_stopped_after_manual_stop(self):
+        control = OutputController(self.backend,object(),burst_s=None,
+                                   auto_start=True,clock=self.clock)
+        control.mark_ready(self.clock(),True)
+        first_epoch = control.snapshot()['epoch']
+        self.assertTrue(control.snapshot()['armed'])
+        self.assertEqual(control.submit('STRAIGHT',self.clock(),first_epoch),'Home')
+        self.clock.now += 301
+        control.mark_ready(self.clock(),True)
+        control.tick()
+        self.assertTrue(control.snapshot()['armed'])
+        self.assertEqual(self.backend.events[-1],('Home','scan',True))
+        self.backend.focus = False
+        control.tick()
+        self.backend.focus = True
+        control.mark_ready(self.clock(),True)
+        self.assertTrue(control.snapshot()['armed'])
+        self.assertIsNone(control.submit('LEFT',self.clock(),first_epoch))
+        control.manual_stop('F10')
+        control.mark_ready(self.clock(),True)
+        self.assertFalse(control.snapshot()['armed'])
+        self.assertTrue(control.request_start())
+        self.assertTrue(control.snapshot()['armed'])
+        control.stop()
+
     def test_modifiers_stop_output(self):
         epoch = self.arm()
         self.control.submit('STRAIGHT',self.clock(),epoch)

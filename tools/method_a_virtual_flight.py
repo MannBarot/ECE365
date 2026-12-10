@@ -111,11 +111,13 @@ class SimulatorWindow(WindowsInput):
 
 class OutputController:
     """Independent short key leases. Epoch rejects results from before a stop/rearm."""
-    def __init__(self, backend, target, enabled=True, pulse_s=0.06, burst_s=10.0, clock=time.perf_counter):
-        if not 0.02 <= pulse_s <= 0.08 or not 1 <= burst_s <= 300:
+    def __init__(self, backend, target, enabled=True, pulse_s=0.06, burst_s=10.0,
+                 clock=time.perf_counter, auto_start=False):
+        if not 0.02 <= pulse_s <= 0.08 or (burst_s is not None and not 1 <= burst_s <= 300):
             raise ValueError("Invalid pulse/burst duration")
         self.backend, self.target, self.enabled = backend, target, enabled
         self.pulse_s, self.burst_s, self.clock = pulse_s, burst_s, clock
+        self.auto_start, self.auto_paused = auto_start, False
         self.lock = threading.RLock()
         self.armed = False
         self.epoch = 0
@@ -163,6 +165,9 @@ class OutputController:
             if not ready and self.armed:
                 self.stop("时间序列或画面无效，已停止输出")
 
+            if ready and self.auto_start and not self.auto_paused and not self.armed:
+                self.arm()
+
     def arm(self):
         with self.lock:
             now = self.clock()
@@ -184,8 +189,9 @@ class OutputController:
             self._release()
             self.epoch += 1
             self.armed = True
-            self.burst_until = now+self.burst_s
-            self.reason = f"按键输出已启用，最多 {self.burst_s:g} 秒"
+            self.burst_until = now+self.burst_s if self.burst_s is not None else math.inf
+            self.reason = (f"按键输出已启用，最多 {self.burst_s:g} 秒"
+                           if self.burst_s is not None else "按键输出已启用，持续至手动停止")
             self._event("arm", burst_s=self.burst_s)
             return True
 
@@ -204,8 +210,10 @@ class OutputController:
                 if self.start_only:
                     self._event("start_ignored",reason="already_running")
                 else:
+                    self.auto_paused = self.auto_start
                     self.stop("F9：手动停止")
                 return False
+            self.auto_paused = False
             started = self.arm()
             self.last_start_result = dict(request_id=self.start_requests,
                                           accepted=started,reason=self.reason)
@@ -213,6 +221,11 @@ class OutputController:
                 self._event("arm_rejected",reason=self.reason,
                             fresh_history_ready=self.snapshot()['fresh_history_ready'])
             return started
+
+    def manual_stop(self, reason):
+        with self.lock:
+            self.auto_paused = self.auto_start
+            self.stop(reason)
 
     def manual_stop_keys(self, down):
         return down & {0x57,0x41,0x53,0x44}
@@ -277,7 +290,7 @@ def watch_controls(controller, stop_event, hotkey_callback=None, control_callbac
                 break
             if down & {0x79,0x1B,0x4F,0x37} or controller.manual_stop_keys(down):
                 # F10/Esc, pause, controller change, or manual left-stick keys.
-                controller.stop("停止键、暂停键、控制器切换或手动操纵")
+                controller.manual_stop("停止键、暂停键、控制器切换或手动操纵")
             elif 0x78 in down-previous:
                 controller.request_start()
             controller.tick()
@@ -327,13 +340,15 @@ def save_first_images(folder, frame, rgb):
 class Runner:
     def __init__(self, backend, target, crop=(0,0,1,1), device="auto", control_enabled=True,
                  max_frames=0, max_seconds=300, callback=lambda kind, value: None, output=None,
-                 burst_s=10.0, frame_callback=None, hotkey_callback=None, control_callback=None):
+                 burst_s=10.0, frame_callback=None, hotkey_callback=None, control_callback=None,
+                 auto_start=False):
         self.backend, self.target, self.crop, self.device = backend, target, crop, device
         self.max_frames, self.max_seconds, self.callback = max_frames, max_seconds, callback
         self.output = Path(output) if output else new_log_dir()
         self.output.mkdir(parents=True, exist_ok=True)
         self.stop_event = threading.Event()
-        self.controller = OutputController(backend, target, enabled=control_enabled, burst_s=burst_s)
+        self.controller = OutputController(backend, target, enabled=control_enabled,
+                                           burst_s=burst_s, auto_start=auto_start)
         self.frame_callback = frame_callback
         self.hotkey_callback, self.control_callback = hotkey_callback, control_callback
         self.summary = None
@@ -364,13 +379,18 @@ class Runner:
             if self.stop_event.is_set():
                 return
             self.backend.activate(self.target)
-            self.callback("status", "模型已就绪。请保持模拟器前台；" +
-                          ("先观察推理，F9 才开启限时控制。" if self.controller.enabled else "本次只观察，按键输出已禁用。"))
+            mode_message = (
+                "模型就绪后自动持续控制；F10/Esc 暂停，F9 恢复，F12 结束。"
+                if self.controller.auto_start else
+                "先观察推理，F9 才开启限时控制。" if self.controller.enabled else
+                "本次只观察，按键输出已禁用。"
+            )
+            self.callback("status", "模型已就绪。请保持模拟器前台；" + mode_message)
             started = time.perf_counter()
             last_frame, last_shape = None, None
             next_tick, next_preview, last_notice = started, started, 0.0
             with mss.MSS() as screen, (self.output/'decisions.jsonl').open('w',encoding='utf-8') as log, (self.output/'key_events.jsonl').open('w',encoding='utf-8') as key_log:
-                while not self.stop_event.is_set() and time.perf_counter()-started < self.max_seconds:
+                while not self.stop_event.is_set() and (self.max_seconds is None or time.perf_counter()-started < self.max_seconds):
                     wait = next_tick-time.perf_counter()
                     if wait > 0 and self.stop_event.wait(wait):
                         break
@@ -700,6 +720,7 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--smoke-test',action='store_true')
     modes.add_argument('--observe',action='store_true',help='capture/infer only; keyboard output structurally disabled')
+    modes.add_argument('--continuous',action='store_true',help='run Method A until F12/Ctrl+C; F10/Esc pauses output')
     modes.add_argument('--self-check',action='store_true',help='build GUI only; no capture or input')
     parser.add_argument('--device',choices=['auto','cpu','cuda'],default='auto')
     parser.add_argument('--sim-exe',type=Path,default=SIM_EXE)
@@ -726,6 +747,23 @@ def main():
         print(json.dumps(runner.summary,ensure_ascii=False,indent=2))
         if runner.summary['error'] or runner.summary['frames'] == 0:
             raise SystemExit(1)
+        return
+    if args.continuous:
+        targets = backend.windows()
+        if len(targets)!=1:
+            parser.error(f'Expected one Virtual Flight window, found {len(targets)}')
+        runner = Runner(backend, targets[0], crop=parse_crop(args.crop), device=args.device,
+                        control_enabled=True, max_frames=0, max_seconds=None,
+                        burst_s=None, auto_start=True, output=args.output,
+                        callback=lambda kind,value: print(value,flush=True) if kind=='status' else None)
+        try:
+            runner.run()
+        except KeyboardInterrupt:
+            pass
+        if runner.summary is not None:
+            print(json.dumps(runner.summary,ensure_ascii=False,indent=2))
+            if runner.summary['error']:
+                raise SystemExit(1)
         return
     root = tk.Tk()
     app = App(root,backend,device=args.device)

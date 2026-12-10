@@ -148,6 +148,19 @@ Short model demo
 The demo sends no takeoff, yaw, climb, landing or pause commands. Action
 probabilities are probabilities, not collision-risk scores.
 
+Continuous Method A simulator control
+------------------------------------
+  conda run --no-capture-output -n ECE534-drone-methodC python -X utf8 -B tools\method_a_virtual_flight.py --continuous --device cuda --sim-exe 'E:\DJI Virtual Flight\WindowsNoEditor\DFSM\Binaries\Win64\DFSM-Win64-Shipping.exe'
+
+This command uses the same Method A model, crop, fixed demo goal/state and
+Delete/Home/Page Down mapping as the short demo. After 11 fresh frames it starts
+automatically and keeps running until F12 or Ctrl+C. Each decision is a short
+press followed by release; repeated STRAIGHT decisions never form one long hold.
+If the game loses focus, output releases immediately. When focus and 11 fresh
+frames return, control resumes. F10/Esc pauses output until F9 is pressed;
+F12 ends the process. No video is recorded. Logs go to
+autonomy/logs/method_a_virtual_flight/.
+
 Read-only checks (no keyboard output):
   conda run --no-capture-output -n rainforest-method-a python -X utf8 -B tools\method_a_virtual_flight.py --smoke-test --frames 12
   conda run --no-capture-output -n rainforest-method-a python -X utf8 -B tools\method_a_virtual_flight.py --observe --frames 60 --seconds 30
