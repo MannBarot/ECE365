@@ -50,7 +50,7 @@ Goggles video → PC (computer vision + navigation) → USB serial → microcont
 - Open issue (2026-11-12): with every channel at 1435 µs, the left stick reads **top center**. The left vertical is probably throttle (Mode 2), and its rest value, polarity or wiring differs from the other axes.
 - Finding (2026-11-12): with the Uno **unplugged**, the left stick still showed "up" and still followed WASD in DJI Virtual Flight. The sim was reading the PC keyboard directly, so earlier "working" tests did **not** prove the controller was reading the Uno. Use the `z` sweep test (no keyboard input, sim window focused) to verify.
 - PC side: `python tools/keyboard_control.py COMx` (needs pyserial, Windows only). Keys are sent live without Enter, and `q` centers the sticks and quits.
-  - Default center is **1.61 V average**, which works out to 1435 µs high (48.8% duty) on the 3.3 V, 2941 µs signal. It applies to all channels for now.
+  - Default center is the **average of `PW_MIN_US` and `PW_MAX_US`**: (441 + 2882) / 2 = 1661 µs high (56.5% duty, about 1.86 V average) on the 3.3 V, 2941 µs signal. It applies to all channels (both axes of both sticks) for now. It replaced the earlier custom center of 1.61 V / 1435 µs.
   - `PW_MIN_US`, `PW_MAX_US` and the per-axis centers are **placeholders** until they are measured.
 - Wiring, per channel: Uno pin → 1 kΩ → junction → 2 kΩ → GND. The junction goes to the controller-board side of the stick signal wire, giving about 3.33 V high. The stick's own signal wire is disconnected.
 - Uno GND → controller GND (common ground). The controller's 5 V rail is **not** connected to the Uno.

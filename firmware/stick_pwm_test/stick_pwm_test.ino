@@ -13,14 +13,14 @@
 
 // ---- Measured / calibration values (update these after measuring each axis) ----
 const uint16_t PERIOD_US = 2941;           // measured 340 Hz
-uint16_t PW_MIN_US = 441;                  // TODO: measure the real stick minimum (placeholder ~15%)
-uint16_t PW_MAX_US = 2882;                 // TODO: measure the real stick maximum (placeholder ~98%)
-// Center = 1.61 V average on a 3.3 V PWM signal -> 1.61 / 3.3 * 2941 us = 1435 us (48.8% duty).
-// TODO: replace with each axis's measured rest value.
-const float SIGNAL_HIGH_V = 3.3;
-const float CENTER_AVG_V = 1.61;
-const uint16_t CENTER_US = (uint16_t)(CENTER_AVG_V / SIGNAL_HIGH_V * PERIOD_US + 0.5);
-uint16_t centerUs[4] = {CENTER_US, CENTER_US, CENTER_US, CENTER_US};
+const uint16_t DEFAULT_MIN_US = 441;       // TODO: measure the real stick minimum (placeholder ~15%)
+const uint16_t DEFAULT_MAX_US = 2882;      // TODO: measure the real stick maximum (placeholder ~98%)
+uint16_t PW_MIN_US = DEFAULT_MIN_US;
+uint16_t PW_MAX_US = DEFAULT_MAX_US;
+// Center = average of min and max: (441 + 2882) / 2 = 1661 us (56.5% duty, ~1.86 V average).
+// Same for both axes of both sticks. TODO: replace with each axis's measured rest value.
+const uint16_t CENTER_US = (DEFAULT_MIN_US + DEFAULT_MAX_US) / 2;
+uint16_t centerUs[4] = {CENTER_US, CENTER_US, CENTER_US, CENTER_US};  // A, B, C, D
 
 // ---- Internals ----
 const uint16_t PERIOD_TICKS = PERIOD_US * 2;      // prescaler 8 -> 0.5 us per tick

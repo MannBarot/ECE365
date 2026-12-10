@@ -23,9 +23,12 @@
 const uint16_t PERIOD_US = 2941;           // measured 340 Hz
 const uint16_t PW_MIN_US = 441;            // TODO: real stick minimum (placeholder ~15%)
 const uint16_t PW_MAX_US = 2882;           // TODO: real stick maximum (placeholder ~98%)
-// TODO: per-axis rest values. 1435 us = 1.61 V average. Known problem: with A at 1435 the
-// left stick reads TOP center, so throttle's real center is different. Fix A before flying.
-uint16_t centerUs[4] = {1435, 1435, 1435, 1435};
+// Center = average of min and max: (441 + 2882) / 2 = 1661 us (56.5% duty, ~1.86 V average).
+// Same for both axes of both sticks. TODO: per-axis measured rest values.
+// Known problem: the earlier 1435 us center made the left stick read TOP center. Not yet
+// checked at 1661 us. Confirm throttle (A) rests at its real center before flying.
+const uint16_t CENTER_US = (PW_MIN_US + PW_MAX_US) / 2;
+uint16_t centerUs[4] = {CENTER_US, CENTER_US, CENTER_US, CENTER_US};  // A, B, C, D
 
 // Largest offset the PC may request per channel. Throttle and yaw are LOCKED at center
 // because the model only commands forward and sideways motion. Raise C/D only after testing.
